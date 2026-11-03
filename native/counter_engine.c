@@ -122,6 +122,11 @@ axp_ui_result axp_host_apply_v1(axp_host_engine_v1 *host,
   if (!on_ui_thread(host)) return AXP_UI_WRONG_THREAD;
   if (batch->encoded_size != batch->operation_count * AXP_COUNTER_WIRE_OP_BYTES)
     return AXP_UI_BAD_ARGUMENT;
+  /* Own an immutable command snapshot for the duration of this call.
+   * No borrowed guest/native buffer is retained across the host boundary.
+   * Caller must keep the original pointer readable until this copy ends. */
+  uint8_t snapshot[ATTOXP_UI_MAX_OPS * AXP_COUNTER_WIRE_OP_BYTES];
+  memcpy(snapshot, batch->encoded_data, batch->encoded_size);
   pthread_mutex_lock(&host->lock);
   axp_host_scene_v1 *s = lookup(host, batch->scene);
   axp_ui_result state = authorize(s, actor);
@@ -138,7 +143,7 @@ axp_ui_result axp_host_apply_v1(axp_host_engine_v1 *host,
    * No mutation to any live state occurs until all operations succeed. */
   int64_t next = s->counter;
   for (uint32_t i = 0; i < batch->operation_count; i++) {
-    const uint8_t *p = batch->encoded_data + i * AXP_COUNTER_WIRE_OP_BYTES;
+    const uint8_t *p = snapshot + i * AXP_COUNTER_WIRE_OP_BYTES;
     uint32_t raw = (uint32_t)p[1] | ((uint32_t)p[2] << 8) |
                    ((uint32_t)p[3] << 16) | ((uint32_t)p[4] << 24);
     int64_t n = raw <= INT32_MAX ? (int64_t)raw : (int64_t)raw - 4294967296LL;
