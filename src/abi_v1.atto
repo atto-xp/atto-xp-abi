@@ -1,0 +1,29 @@
+// AttoXP ABI v1: pure reference predicates, NOT a native FFI implementation.
+// Native code must validate handle tables and memory lifetimes independently.
+define module abi_v1 as
+  pub fnc major_version(): int { return 1; }
+  pub fnc minor_version(): int { return 0; }
+
+  // M0 understands only exact v1.0; negotiate later minors explicitly.
+  pub fnc supports_version(int major, int minor): bool {
+    return major == 1 && minor == 0;
+  }
+
+  pub fnc bounded_batch(int encoded_bytes, int operations): bool {
+    return encoded_bytes > 0 && encoded_bytes <= 65536 &&
+      operations > 0 && operations <= 256;
+  }
+
+  pub fnc matches_generation(int actual, int claimed, bool live): bool {
+    return live && actual > 0 && claimed == actual;
+  }
+
+  pub fnc self_check(): bool {
+    return supports_version(1, 0) && !supports_version(2, 0) &&
+      !supports_version(1, 1) && bounded_batch(65536, 256) &&
+      !bounded_batch(65537, 256) && !bounded_batch(1, 257) &&
+      matches_generation(7, 7, true) &&
+      !matches_generation(7, 6, true) &&
+      !matches_generation(7, 7, false);
+  }
+end
