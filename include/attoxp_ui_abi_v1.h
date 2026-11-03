@@ -1,6 +1,6 @@
 #ifndef ATTOXP_UI_ABI_V1_H
 #define ATTOXP_UI_ABI_V1_H
-/* Source contract only. Declaring this interface does not link a native adapter. */
+/* Versioned C ABI. A linked native headless host engine lives in native/. */
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
@@ -69,9 +69,9 @@ static inline int axp_ui_valid_batch_shape(const axp_ui_batch_v1 *batch) {
     batch->operation_count > 0 && batch->operation_count <= ATTOXP_UI_MAX_OPS;
 }
 
-/* Future host function: MUST copy and fully validate a batch, then enqueue.
- * Every native view mutation is dispatched on the platform UI thread.
- * Never unwind or call guest closures across the ABI. */
+/* Legacy unbound entrypoint is linked but always returns DENIED_CAPABILITY.
+ * Working caller-authenticated native counter entrypoint: axp_host_apply_v1.
+ * See attoxp_counter_engine_v1.h. Real UIKit/Android adapters remain separate. */
 axp_ui_result axp_ui_submit_v1(const axp_ui_batch_v1 *batch);
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
