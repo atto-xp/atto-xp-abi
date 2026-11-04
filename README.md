@@ -1,26 +1,32 @@
-# AttoXP ABI
+# AttoXP ABI — working native counter vertical slice
 
-Versioned, C-compatible host boundary for AttoLang (`.atto`) native UI applications.
+This repository now builds a **real C11 static native library** and links a
+counter executable using the AttoXP native ABI. It executes an atomic counter
+transaction `ADD 40; ADD 2` and prints **`42`**.
 
-**Current status: source-only M0 seed — NOT_IMPLEMENTED.** This repository does not currently provide a native UI library, linked ABI, simulator build or device proof.
+```sh
+make test   # build library, link executable, assert stdout 42 and negative cases
+make asan   # rerun with AddressSanitizer and UndefinedBehaviorSanitizer
+make demo   # execute the native counter demo
+```
 
-## Scope
+The library exports `axp_host_init_v1`, `axp_host_open_v1`,
+`axp_host_apply_v1`, `axp_host_read_v1`, `axp_host_close_v1`,
+`axp_host_destroy_v1`, and a deliberately fail-closed
+`axp_ui_submit_v1` when no trusted caller context is provided.
 
-- Define the native UI ABI major/minor negotiation and numeric status codes.
-- Specify opaque handle identity, generation fencing, ownership and lifecycle.
-- Admit bounded, data-only UI transactions; never send native pointers or closures through actor channels.
-- Require explicit memory ownership and exception-safe error conversion at each FFI boundary.
+The working path is **native C**, with a 128-bit OS-generated handle,
+scene/actor fencing, explicit runtime capability, UI-thread enforcement,
+bounded little-endian transactions, replay/revision checks, atomic failure,
+and non-reusable scene identities. See
+[the native-counter implementation and test contract](docs/NATIVE_COUNTER_EXECUTABLE.md).
 
-## Initial source
+`src/abi_v1.atto` and `src/abi_preflight.atto` are AttoLang
+source-level policies; **they have not been compiled as guests**.
+This is not yet UIKit/Android rendering, a mobile simulator run, or a
+production-ready AttoLang-to-C ABI bridge.
 
-`src/abi_v1.atto` is a pure, fail-closed policy oracle for ABI version and batch-limit checks. It is **not** the native handle table, ABI implementation, or an authorization gate.
-
-## Security and evidence
-
-Native adapters must independently check app, scene, actor, handle kind, generation and lifecycle before dereferencing a view, and again after asynchronous dispatch. Reject incompatible ABI major versions. No panic or exception may cross the C boundary.
-
-Track [AttoXP M0 security issue #329](https://github.com/ores-truffle-oreslang/oreslang-platform-conformance/issues/329) and [draft ABI/conformance PR #330](https://github.com/ores-truffle-oreslang/oreslang-platform-conformance/pull/330). Those resources are design context, not evidence that the implementation exists. Cross-organization source transfers require separate approval.
-
-### First acceptance milestone
-
-Specify and independently review a native C header, implement a generation-fenced handle table, run sanitizers and fail-closed negatives, and obtain exact-head stepful receipts before advertising ABI-link support.
+Next: bind the actual AttoLang compiler and platform adapters to the tested
+ABI with an authenticated actor context and execute the same fixture on
+iOS and Android. See
+[AttoXP issue #329](https://github.com/ores-truffle-oreslang/oreslang-platform-conformance/issues/329).
