@@ -1,5 +1,8 @@
 # AttoXP ABI — working native counter vertical slice
 
+**Also here:** the guest ABI and scene wire format that real `.atto` apps run on. See `include/attoxp_guest_abi_v1.h` and `include/attoxp_wire_v1.h`; `make test` and `make asan` cover them.
+
+
 This repository now builds a **real C11 static native library** and links a
 counter executable using the AttoXP native ABI. It executes an atomic counter
 transaction `ADD 40; ADD 2` and prints **`42`**.
