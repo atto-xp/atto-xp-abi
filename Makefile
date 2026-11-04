@@ -17,7 +17,7 @@ demo: lib
 	.build/native_counter_test
 llvm-bridge: lib
 	clang -Werror -Wno-override-module -x ir tests/llvm_counter_entry.ll -x none .build/libattoxp_counter.a -pthread -o .build/llvm_counter_entry
-	@set +e; .build/llvm_counter_entry >.build/llvm_counter.stdout 2>.build/llvm_counter.stderr; status=$?; set -e; test "$status" -eq 42; test ! -s .build/llvm_counter.stdout; test ! -s .build/llvm_counter.stderr; printf "LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42\n"
+	@python3 -c 'import subprocess,sys; p=subprocess.run([".build/llvm_counter_entry"],stdout=subprocess.PIPE,stderr=subprocess.PIPE); sys.exit(0 if p.returncode==42 and p.stdout==b"" and p.stderr==b"" else 1)' && printf 'LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42\n'
 # Exercise real LLVM IR emission AND codegen of the same production C engine.
 # This verifies backend native codegen, not AttoLang source compiler admission.
 llvm-ir-roundtrip:
@@ -37,9 +37,9 @@ clean:
 
 guest-bridge-stubs: lib
 	$(CC) $(CFLAGS) -pthread native/guest_scalar_bridge.c tests/guest_stub_42.c .build/libattoxp_counter.a -o .build/guest_scalar_42
-	@set +e; .build/guest_scalar_42 >/dev/null 2>&1; s=$$?; set -e; test "$$s" -eq 42; echo "C_STUB_TO_NATIVE_ABI_42_PASS (NOT ATTO GUEST)"
+	@python3 -c 'import subprocess,sys; p=subprocess.run([".build/guest_scalar_42"],stdout=subprocess.PIPE,stderr=subprocess.PIPE); sys.exit(0 if p.returncode==42 and p.stdout==b"" and p.stderr==b"" else 1)' && echo 'C_STUB_TO_NATIVE_ABI_42_PASS (NOT ATTO GUEST)'
 	$(CC) $(CFLAGS) -pthread native/guest_scalar_bridge.c tests/guest_stub_41.c .build/libattoxp_counter.a -o .build/guest_scalar_41
-	@set +e; .build/guest_scalar_41 >/dev/null 2>&1; s=$$?; set -e; test "$$s" -eq 126; echo "INVALID_SCALAR_BRIDGE_REJECT_PASS"
+	@python3 -c 'import subprocess,sys; p=subprocess.run([".build/guest_scalar_41"],stdout=subprocess.PIPE,stderr=subprocess.PIPE); sys.exit(0 if p.returncode==126 and p.stdout==b"" and p.stderr==b"" else 1)' && echo 'INVALID_SCALAR_BRIDGE_REJECT_PASS'
 
 official-atto-guest: lib
 	bash scripts/verify_official_atto_guest_abi.sh
