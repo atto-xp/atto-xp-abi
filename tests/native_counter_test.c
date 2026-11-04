@@ -1,7 +1,7 @@
 #include "../include/attoxp_counter_engine_v1.h"
 #include <assert.h>
 #if defined(NDEBUG)
-#error "AttoXP security tests require active assertions; compile with -UNDEBUG"
+#error "Native ABI acceptance tests require active assertions"
 #endif
 #include <pthread.h>
 #include <stdint.h>
