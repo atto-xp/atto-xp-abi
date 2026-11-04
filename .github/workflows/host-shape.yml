@@ -36,3 +36,37 @@ jobs:
             exit 1
           fi
           grep -Fq "approved compiler path required" "$RUNNER_TEMP/atto-guest-deny.log"
+
+      - name: Prove guest bridge refuses absent approved compiler provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          if env -u ATTOXP_ATTO_LLVM_COMPILER -u ATTOXP_ATTO_LLVM_SHA256 \
+            bash ci/atto_guest_bridge.sh >"$RUNNER_TEMP/atto-guest-negative.log" 2>&1; then
+            echo 'Unprovisioned guest bridge unexpectedly admitted' >&2
+            exit 1
+          fi
+          grep -F 'trusted compiler path required' "$RUNNER_TEMP/atto-guest-negative.log"
+          echo 'ATTOXP_UNPROVISIONED_GUEST=NOT_EXECUTED'
+      - name: Prove a pinned but noncompiler binary cannot mint guest evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          fake_compiler=/usr/bin/true
+          tool_sha="$(sha256sum "$fake_compiler" | cut -d' ' -f1)"
+          if ATTOXP_ATTO_LLVM_COMPILER="$fake_compiler" \
+             ATTOXP_ATTO_LLVM_SHA256="$tool_sha" \
+             ATTOXP_CLANG="$fake_compiler" ATTOXP_CLANG_SHA256="$tool_sha" \
+             ATTOXP_OBJCOPY="$fake_compiler" ATTOXP_OBJCOPY_SHA256="$tool_sha" \
+             ATTOXP_EXPECTED_HEAD="$(git rev-parse HEAD)" \
+             ATTOXP_EXPECTED_TREE="$(git rev-parse 'HEAD^{tree}')" \
+             bash ci/atto_guest_bridge.sh >"$RUNNER_TEMP/atto-fake-compiler.log" 2>&1; then
+            echo 'Noncompiler unexpectedly produced an accepted guest receipt' >&2
+            exit 1
+          fi
+          if grep -F 'ATTOXP_ATTO_LLVM_GUEST_TO_NATIVE_ABI=PASS' \
+              "$RUNNER_TEMP/atto-fake-compiler.log"; then
+            echo 'False guest PASS marker' >&2
+            exit 1
+          fi
+          echo 'ATTOXP_FAKE_COMPILER_GUEST=NOT_EXECUTED'
