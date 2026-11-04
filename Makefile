@@ -14,6 +14,8 @@ test: lib guest-bridge-stubs bridge-host
 	@.build/native_counter_test > .build/native_counter.out && printf '42\n' | diff -u - .build/native_counter.out && printf 'STATIC-LIB ABI-linked counter: 42\n'
 	$(CC) $(CFLAGS) -UNDEBUG native/attoxp_wire.c tests/wire_test.c -o .build/wire_test
 	.build/wire_test
+	$(CC) $(CFLAGS) -UNDEBUG native/attoxp_wire.c tests/wire_mutation_test.c -o .build/wire_mutation_test
+	.build/wire_mutation_test
 demo: lib
 	$(CC) $(CFLAGS) -UNDEBUG -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
 	.build/native_counter_test
