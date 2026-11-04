@@ -1,7 +1,7 @@
 CC ?= cc
 AR ?= ar
 CFLAGS ?= -std=c11 -O1 -g -Wall -Wextra -Werror -pedantic
-.PHONY: test clean asan demo lib llvm-bridge guest-bridge-stubs official-atto-guest
+.PHONY: test clean asan demo lib llvm-bridge llvm-ir-roundtrip guest-bridge-stubs official-atto-guest
 lib:
 	mkdir -p .build
 	$(CC) $(CFLAGS) -pthread -c native/counter_engine.c -o .build/counter_engine.o
@@ -11,17 +11,29 @@ test: lib guest-bridge-stubs
 	$(CC) $(CFLAGS) -UNDEBUG tests/abi_header_test.c -o .build/abi_header_test
 	.build/abi_header_test
 	$(CC) $(CFLAGS) -UNDEBUG -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
-	@out="$$(.build/native_counter_test)"; test "$$out" = "42"; printf 'STATIC-LIB ABI-linked counter: %s\n' "$$out"
+	@.build/native_counter_test > .build/native_counter.out && printf '42\n' | diff -u - .build/native_counter.out && printf 'STATIC-LIB ABI-linked counter: 42\n'
 demo: lib
 	$(CC) $(CFLAGS) -UNDEBUG -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
 	.build/native_counter_test
 llvm-bridge: lib
 	clang -Werror -Wno-override-module -x ir tests/llvm_counter_entry.ll -x none .build/libattoxp_counter.a -pthread -o .build/llvm_counter_entry
-	@set +e; output="$$(.build/llvm_counter_entry 2>&1)"; status=$$?; set -e; test "$$status" -eq 42; test -z "$$output"; printf 'LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42\n'
+	@set +e; .build/llvm_counter_entry >.build/llvm_counter.stdout 2>.build/llvm_counter.stderr; status=$?; set -e; test "$status" -eq 42; test ! -s .build/llvm_counter.stdout; test ! -s .build/llvm_counter.stderr; printf "LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42\n"
+# Exercise real LLVM IR emission AND codegen of the same production C engine.
+# This verifies backend native codegen, not AttoLang source compiler admission.
+llvm-ir-roundtrip:
+	mkdir -p .build
+	clang -std=c11 -O1 -pthread -S -emit-llvm native/counter_engine.c -o .build/counter_engine.ll
+	clang -std=c11 -O1 -pthread -c -x ir .build/counter_engine.ll -o .build/counter_engine_llvm.o
+	$(CC) $(CFLAGS) -pthread -c native/counter_llvm_entry.c -o .build/counter_llvm_entry.o
+	$(AR) rcs .build/libattoxp_counter_llvm.a .build/counter_engine_llvm.o .build/counter_llvm_entry.o
+	$(CC) $(CFLAGS) -UNDEBUG -pthread tests/native_counter_test.c .build/libattoxp_counter_llvm.a -o .build/native_counter_from_llvm
+	@.build/native_counter_from_llvm > .build/llvm_counter.out && printf '42\n' | diff -u - .build/llvm_counter.out && printf 'LLVM_CODEGEN_NATIVE_COUNTER_PASS=42\n'
+
 asan:
 	$(MAKE) test CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer"
 clean:
 	rm -rf .build
+
 
 guest-bridge-stubs: lib
 	$(CC) $(CFLAGS) -pthread native/guest_scalar_bridge.c tests/guest_stub_42.c .build/libattoxp_counter.a -o .build/guest_scalar_42
