@@ -122,11 +122,6 @@ axp_ui_result axp_host_apply_v1(axp_host_engine_v1 *host,
   if (!on_ui_thread(host)) return AXP_UI_WRONG_THREAD;
   if (batch->encoded_size != batch->operation_count * AXP_COUNTER_WIRE_OP_BYTES)
     return AXP_UI_BAD_ARGUMENT;
-  /* Own an immutable command snapshot for the duration of this call.
-   * No borrowed guest/native buffer is retained across the host boundary.
-   * Caller must keep the original pointer readable until this copy ends. */
-  uint8_t snapshot[ATTOXP_UI_MAX_OPS * AXP_COUNTER_WIRE_OP_BYTES];
-  memcpy(snapshot, batch->encoded_data, batch->encoded_size);
   pthread_mutex_lock(&host->lock);
   axp_host_scene_v1 *s = lookup(host, batch->scene);
   axp_ui_result state = authorize(s, actor);
@@ -139,8 +134,11 @@ axp_ui_result axp_host_apply_v1(axp_host_engine_v1 *host,
     pthread_mutex_unlock(&host->lock);
     return AXP_UI_REVISION;
   }
-  /* Decode the complete, bounded wire buffer and stage changes in a local.
-   * No mutation to any live state occurs until all operations succeed. */
+  /* Never dereference untrusted bytes until the scene, actor capability,
+   * generation, revision and replay fence have been verified. */
+  uint8_t snapshot[ATTOXP_UI_MAX_OPS * AXP_COUNTER_WIRE_OP_BYTES];
+  memcpy(snapshot, batch->encoded_data, batch->encoded_size);
+  /* Decode the complete bounded owned snapshot; no partial commit. */
   int64_t next = s->counter;
   for (uint32_t i = 0; i < batch->operation_count; i++) {
     const uint8_t *p = snapshot + i * AXP_COUNTER_WIRE_OP_BYTES;

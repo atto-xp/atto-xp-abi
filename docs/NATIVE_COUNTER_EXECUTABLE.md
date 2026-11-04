@@ -28,3 +28,13 @@ lifetime. It does not draw UIKit or Android views, asynchronously dispatch
 operations, or execute a compiled AttoLang guest. That separate work remains
 to be implemented. The executable proves actual native C linking and host
 transaction semantics rather than just header syntax.
+
+## Authorization-before-buffer-read hardening
+
+The native transaction engine now validates actor ownership, scene lifetime,
+handle generation, capability, revision and replay identity **before it reads
+any command bytes**. A regression test passes a deliberately unreadable
+pointer with a wrong actor and requires a denied-owner result instead of
+memory access. Authenticated callers must still pass a valid readable buffer;
+production FFI must copy bytes from a safe guest memory accessor (this C
+library alone cannot validate arbitrary native pointers).

@@ -60,6 +60,11 @@ int main(void) {
   axp_host_actor_v1 other={1,101,8,1};
   axp_ui_batch_v1 next = batch(handle,command,2,1,2);
   assert(axp_host_apply_v1(&host,&other,&next,&count,&revision)==AXP_UI_WRONG_OWNER);
+  /* No unauthorized pointer access before actor authorization. This is NOT
+   * permission to pass unreadable pointers with a valid authenticated actor. */
+  next.encoded_data=(const uint8_t *)(uintptr_t)1u;
+  assert(axp_host_apply_v1(&host,&other,&next,&count,&revision)==AXP_UI_WRONG_OWNER);
+  next.encoded_data=command;
   actor.ui_capability=0;
   assert(axp_host_apply_v1(&host,&actor,&next,&count,&revision)==AXP_UI_DENIED_CAPABILITY);
   actor.ui_capability=1;
