@@ -8,12 +8,12 @@ lib:
 	$(CC) $(CFLAGS) -pthread -c native/counter_llvm_entry.c -o .build/counter_llvm_entry.o
 	$(AR) rcs .build/libattoxp_counter.a .build/counter_engine.o .build/counter_llvm_entry.o
 test: lib
-	$(CC) $(CFLAGS) tests/abi_header_test.c -o .build/abi_header_test
+	$(CC) $(CFLAGS) -UNDEBUG tests/abi_header_test.c -o .build/abi_header_test
 	.build/abi_header_test
-	$(CC) $(CFLAGS) -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
+	$(CC) $(CFLAGS) -UNDEBUG -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
 	@out="$$(.build/native_counter_test)"; test "$$out" = "42"; printf 'STATIC-LIB ABI-linked counter: %s\n' "$$out"
 demo: lib
-	$(CC) $(CFLAGS) -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
+	$(CC) $(CFLAGS) -UNDEBUG -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
 	.build/native_counter_test
 llvm-bridge: lib
 	clang -Werror -Wno-override-module -x ir tests/llvm_counter_entry.ll -x none .build/libattoxp_counter.a -pthread -o .build/llvm_counter_entry
