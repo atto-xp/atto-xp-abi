@@ -1,0 +1,2 @@
+// Source fixture for the approved production oreslang-llvmc compiler.
+pub fnc main(): int { return 40 + 2; }

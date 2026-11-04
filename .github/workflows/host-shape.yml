@@ -25,4 +25,12 @@ jobs:
           nm -g .build/libattoxp_counter.a | grep ' T axp_host_apply_v1'
           nm -g .build/libattoxp_counter.a | grep ' T axp_ui_submit_v1'
       - name: Compile LLVM IR and link real native C ABI library, execute 42
-        run: make llvm-bridge
+        run: PYTHONOPTIMIZE=2 make llvm-bridge
+      - name: Fail closed without approved production AttoLang compiler
+        shell: bash
+        run: |
+          if env -u ATTO_APPROVED_COMPILER_PATH -u ATTO_APPROVED_COMPILER_SHA256 -u ATTO_APPROVED_GUEST_HEAD -u ATTO_APPROVED_GUEST_TREE bash scripts/verify_official_atto_guest_abi.sh >"$RUNNER_TEMP/atto-guest-deny.log" 2>&1; then
+            echo "ERROR: an unauthenticated compiler was admitted" >&2
+            exit 1
+          fi
+          grep -Fq "approved compiler path required" "$RUNNER_TEMP/atto-guest-deny.log"
