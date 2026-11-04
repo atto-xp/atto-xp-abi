@@ -1,0 +1,7 @@
+// LLVM compiler-backed AttoXP ABI smoke fixture. This source must be compiled
+// using the actual oreslang-llvmc; handwritten IR is not guest evidence.
+define module Attoguest as
+  pub fnc main(): int {
+    return 40 + 2;
+  }
+end
