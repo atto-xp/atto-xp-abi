@@ -10,7 +10,8 @@
 #endif
 
 static int actor_valid(const axp_host_actor_v1 *a) {
-  return a && a->app && a->scene && a->actor;
+  return a && a->app && a->scene && a->actor &&
+    (a->ui_capability == 0 || a->ui_capability == 1);
 }
 static int same_handle(axp_ui_handle_v1 a, axp_ui_handle_v1 b) {
   return a.nonce_hi == b.nonce_hi &&

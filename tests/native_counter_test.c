@@ -67,7 +67,19 @@ int main(void) {
   next.encoded_data=command;
   actor.ui_capability=0;
   assert(axp_host_apply_v1(&host,&actor,&next,&count,&revision)==AXP_UI_DENIED_CAPABILITY);
+  actor.ui_capability=2;
+  assert(axp_host_apply_v1(&host,&actor,&next,&count,&revision)==AXP_UI_BAD_ARGUMENT);
   actor.ui_capability=1;
+
+  /* A malformed FINAL command in a full 256-op batch must not commit any
+   * of the first 255 operations. Failed requests never advance revision. */
+  uint8_t full_batch[256u * 5u];
+  for (uint32_t i=0; i<256u; ++i) encode(full_batch + i*5u,1,1);
+  full_batch[255u*5u] = 99u;
+  axp_ui_batch_v1 full = batch(handle,full_batch,256u,1,2);
+  assert(axp_host_apply_v1(&host,&actor,&full,&count,&revision)==AXP_UI_BAD_ARGUMENT);
+  assert(axp_host_read_v1(&host,&actor,handle,&count,&revision)==AXP_UI_OK);
+  assert(count==42 && revision==1);
 
   uint8_t bad[10];
   encode(bad,1,3);
