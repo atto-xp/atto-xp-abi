@@ -16,7 +16,7 @@ demo: lib
 	$(CC) $(CFLAGS) -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
 	.build/native_counter_test
 llvm-bridge: lib
-	clang -Werror -x ir tests/llvm_counter_entry.ll -x none .build/libattoxp_counter.a -pthread -o .build/llvm_counter_entry
+	clang -Werror -Wno-override-module -x ir tests/llvm_counter_entry.ll -x none .build/libattoxp_counter.a -pthread -o .build/llvm_counter_entry
 	@set +e; .build/llvm_counter_entry; result=$?; set -e; test "$result" -eq 42; echo "LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42"
 asan:
 	$(MAKE) test CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer"
