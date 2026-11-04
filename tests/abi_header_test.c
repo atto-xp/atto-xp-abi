@@ -1,5 +1,8 @@
 #include "../include/attoxp_ui_abi_v1.h"
 #include <assert.h>
+#if defined(NDEBUG)
+#error "AttoXP security tests require active assertions; compile with -UNDEBUG"
+#endif
 #include <stdio.h>
 int main(void) {
   const uint8_t payload[] = {1};
