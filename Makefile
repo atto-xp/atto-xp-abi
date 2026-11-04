@@ -1,7 +1,7 @@
 CC ?= cc
 AR ?= ar
 CFLAGS ?= -std=c11 -O1 -g -Wall -Wextra -Werror -pedantic
-.PHONY: test clean asan demo lib llvm-bridge
+.PHONY: test clean asan demo lib llvm-bridge llvm-ir-roundtrip
 lib:
 	mkdir -p .build
 	$(CC) $(CFLAGS) -pthread -c native/counter_engine.c -o .build/counter_engine.o
@@ -18,6 +18,17 @@ demo: lib
 llvm-bridge: lib
 	clang -Werror -Wno-override-module -x ir tests/llvm_counter_entry.ll -x none .build/libattoxp_counter.a -pthread -o .build/llvm_counter_entry
 	@python3 -c 'import subprocess; p=subprocess.run([".build/llvm_counter_entry"], check=False); assert p.returncode==42, p.returncode; print("LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42")'
+# Exercise real LLVM IR emission AND codegen of the same production C engine.
+# This verifies backend native codegen, not AttoLang source compiler admission.
+llvm-ir-roundtrip:
+	mkdir -p .build
+	clang -std=c11 -O1 -pthread -S -emit-llvm native/counter_engine.c -o .build/counter_engine.ll
+	clang -std=c11 -O1 -pthread -c -x ir .build/counter_engine.ll -o .build/counter_engine_llvm.o
+	$(CC) $(CFLAGS) -pthread -c native/counter_llvm_entry.c -o .build/counter_llvm_entry.o
+	$(AR) rcs .build/libattoxp_counter_llvm.a .build/counter_engine_llvm.o .build/counter_llvm_entry.o
+	$(CC) $(CFLAGS) -pthread tests/native_counter_test.c .build/libattoxp_counter_llvm.a -o .build/native_counter_from_llvm
+	@out="$(.build/native_counter_from_llvm)"; test "$out" = "42"; printf 'LLVM_CODEGEN_NATIVE_COUNTER_PASS=%s\n' "$out"
+
 asan:
 	$(MAKE) test CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer"
 clean:

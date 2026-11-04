@@ -26,3 +26,5 @@ jobs:
           nm -g .build/libattoxp_counter.a | grep ' T axp_ui_submit_v1'
       - name: Compile LLVM IR and link real native C ABI library, execute 42
         run: make llvm-bridge
+      - name: Emit LLVM IR from C engine, recompile IR and execute counter
+        run: make llvm-ir-roundtrip
