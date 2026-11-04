@@ -17,7 +17,7 @@ demo: lib
 	.build/native_counter_test
 llvm-bridge: lib
 	clang -Werror -Wno-override-module -x ir tests/llvm_counter_entry.ll -x none .build/libattoxp_counter.a -pthread -o .build/llvm_counter_entry
-	@python3 -c 'import subprocess; p=subprocess.run([".build/llvm_counter_entry"], check=False); assert p.returncode==42, p.returncode; print("LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42")'
+	@set +e; output="$(.build/llvm_counter_entry 2>&1)"; status=$?; set -e; test "$status" -eq 42; test -z "$output"; printf 'LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42\\n'
 asan:
 	$(MAKE) test CFLAGS="$(CFLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer"
 clean:
