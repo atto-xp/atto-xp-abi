@@ -26,3 +26,24 @@ jobs:
           cbmc formal/abi_shape_cbmc.c --function main \
             --bounds-check --pointer-check --signed-overflow-check \
             --unsigned-overflow-check --unwinding-assertions
+
+      - name: Negative control - omitting reserved_zero check must fail verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('include/attoxp_ui_abi_v1.h')
+          source = path.read_text()
+          before = '    batch->reserved_zero == 0 &&\n'
+          assert source.count(before) == 1, 'ABI predicate mutated unexpectedly'
+          path.write_text(source.replace(before, '', 1))
+          PY
+          if cbmc formal/abi_shape_cbmc.c --function main \
+            --bounds-check --pointer-check --signed-overflow-check \
+            --unsigned-overflow-check --unwinding-assertions > /tmp/cbmc-mutant.log 2>&1; then
+            echo 'ERROR: deliberately weakened ABI validator passed CBMC' >&2
+            exit 1
+          fi
+          grep -F 'VERIFICATION FAILED' /tmp/cbmc-mutant.log
+          git show HEAD:include/attoxp_ui_abi_v1.h > include/attoxp_ui_abi_v1.h
