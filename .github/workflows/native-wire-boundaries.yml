@@ -1,0 +1,65 @@
+name: AttoXP wire public cursor and writer boundary proof
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  native-wire-boundaries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # pinned upstream commit
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Reject non-head execution, print tree and toolchain
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          printf 'head=%s\ntree=%s\nrun=%s\nattempt=%s\n' \
+            "$(git rev-parse HEAD)" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          clang --version
+          sha256sum "$(command -v clang)"
+      - name: Execute actual wire C source boundaries under ASan and UBSan
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .build
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror -pedantic -UNDEBUG \
+            -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
+            native/attoxp_wire.c tests/wire_boundary_hardening_test.c \
+            -o .build/wire_boundary_hardening
+          .build/wire_boundary_hardening | tee .build/wire_boundary_hardening.log
+          grep -Fx 'ATTOXP_NATIVE_WIRE_BOUNDARY_PASS' .build/wire_boundary_hardening.log
+      - name: Mutate native cursor rejection into fail-open and require counterexample
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .build/mutated/native .build/mutated/tests .build/mutated/include
+          cp native/attoxp_wire.c .build/mutated/native/
+          cp tests/wire_boundary_hardening_test.c .build/mutated/tests/
+          cp include/*.h .build/mutated/include/
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('.build/mutated/native/attoxp_wire.c')
+          data=p.read_text()
+          guard='if (!c || !op || c->offset > c->size || (c->size && !c->data)) return -1;'
+          assert data.count(guard)==1, 'expected exactly one source guard'
+          p.write_text(data.replace(guard, guard.replace('return -1;', 'return 0;')))
+          PY
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror -pedantic -UNDEBUG \
+            .build/mutated/native/attoxp_wire.c \
+            .build/mutated/tests/wire_boundary_hardening_test.c \
+            -o .build/mutated/wire_boundary_hardening
+          set +e
+          output="$(ulimit -c 0; .build/mutated/wire_boundary_hardening 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          test "$status" -eq 91
+          grep -Fx 'WIRE_CURSOR_FAIL_OPEN' <<<"$output"
+          echo 'ATTOXP_REAL_WIRE_C_MUTANT_DETECTED=PASS'
