@@ -18,6 +18,25 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Compile static native library, link counter, execute 42 and negatives
         run: make test
+      - name: Discharge bounded SMT wire safety and weakened-guard negative
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y z3
+          version="$(z3 -version)"
+          test "$version" = "Z3 version 4.8.12 - 64 bit" || {
+            echo "Unreviewed Z3 solver version: $version" >&2
+            exit 78
+          }
+          sha256sum "$(command -v z3)"
+          actual="$(z3 -smt2 formal/wire_batch_invariants.smt2)"
+          expected="$(printf 'unsat\nunsat\nunsat\nunsat\nsat\nsat')"
+          test "$actual" = "$expected" || {
+            printf 'Unexpected proof/mutation output:\n%s\n' "$actual" >&2
+            exit 1
+          }
+          echo 'SMT_MODEL_ONLY=PASS; NATIVE_SOURCE_REFINEMENT=SEPARATE'
       - name: Execute independent bounded wire model and kill two production source mutants
         shell: bash
         run: |
