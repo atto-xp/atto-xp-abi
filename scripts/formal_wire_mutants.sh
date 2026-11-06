@@ -56,7 +56,8 @@ mutant operation_count_bypass \
 mutant dangling_parent_bypass \
   'if (!valid_id(op.parent) || !t->nodes[op.parent].live ||
               !is_container(t->nodes[op.parent].kind))' \
-  'if (!valid_id(op.parent))'
+  'if (!valid_id(op.parent) || (0 && !t->nodes[op.parent].live) ||
+              (0 && !is_container(t->nodes[op.parent].kind)))'
 test "$original" = "$(sha256sum "$source" | cut -d' ' -f1)"
 printf '%s\n' 'MODEL_CLASS=NATIVE_WIRE_REFINEMENT' \
   'ATTO_COMPILER_GUEST=NOT_EXECUTED' >> "$root/evidence/formal/wire-provenance.txt"
