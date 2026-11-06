@@ -30,6 +30,12 @@ jobs:
           set -euo pipefail
           python3 tests/compiler_pin_admission_test.py 2>&1 | tee .compiler-pin-test.log
           grep -Fx 'ATTOXP_COMPILER_PIN_POLICY_ONLY_PASS' .compiler-pin-test.log
+      - name: Execute sealed executable FD replacement, mutation and negative tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/sealed_compiler_execution_test.py 2>&1 | tee .compiler-fd-test.log
+          grep -Fx 'ATTOXP_COMPILER_SEALED_FD_EXECUTION_HOST_ONLY_PASS' .compiler-fd-test.log
       - name: Mutate real production pin check and require named counterexample
         shell: bash
         run: |

@@ -28,8 +28,10 @@ python3 ci/verify_approved_compiler.py \
 make lib
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-"$ATTO_APPROVED_COMPILER_PATH" fixtures/guest_counter_42.atto \
-  >"$tmp/guest.ll" 2>"$tmp/compiler.stderr"
+python3 ci/sealed_compiler_launcher.py \
+  "$ATTO_APPROVED_COMPILER_PATH" "$ATTO_APPROVED_COMPILER_SHA256" \
+  "$ATTO_APPROVED_COMPILER_SOURCE_COMMIT" "$ATTO_APPROVED_COMPILER_SOURCE_TREE" \
+  fixtures/guest_counter_42.atto >"$tmp/guest.ll" 2>"$tmp/compiler.stderr"
 test -s "$tmp/guest.ll"
 test ! -s "$tmp/compiler.stderr"
 clang -Werror -Wno-override-module -x ir -c "$tmp/guest.ll" -o "$tmp/raw.o"
