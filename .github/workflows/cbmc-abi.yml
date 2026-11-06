@@ -17,17 +17,20 @@ jobs:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Install pinned Ubuntu CBMC 5.95.1 package
+        timeout-minutes: 3
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y cbmc=5.95.1-4ubuntu1
+          sudo timeout 90s apt-get update -qq
+          sudo timeout 90s apt-get install -y cbmc=5.95.1-4ubuntu1
           cbmc --version | grep '5.95.1'
       - name: Prove native ABI shape validator implication (NOT native execution)
+        timeout-minutes: 2
         run: |
           cbmc formal/abi_shape_cbmc.c --function main \
             --bounds-check --pointer-check --signed-overflow-check \
             --unsigned-overflow-check --unwinding-assertions
 
       - name: Negative control - omitting reserved_zero check must fail verification
+        timeout-minutes: 3
         shell: bash
         run: |
           set -euo pipefail
