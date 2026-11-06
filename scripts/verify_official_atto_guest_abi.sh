@@ -18,6 +18,11 @@ test "$(git rev-parse HEAD)" = "$ATTO_APPROVED_GUEST_HEAD"
 test "$(git rev-parse HEAD^{tree})" = "$ATTO_APPROVED_GUEST_TREE"
 observed="$(sha256sum "$ATTO_APPROVED_COMPILER_PATH" | cut -d ' ' -f1)"
 test "$observed" = "$ATTO_APPROVED_COMPILER_SHA256"
+: "${ATTO_APPROVED_COMPILER_SOURCE_COMMIT:?reviewed compiler source commit required}"
+: "${ATTO_APPROVED_COMPILER_SOURCE_TREE:?reviewed compiler source tree required}"
+python3 ci/verify_approved_compiler.py \
+  "$ATTO_APPROVED_COMPILER_PATH" "$ATTO_APPROVED_COMPILER_SHA256" \
+  "$ATTO_APPROVED_COMPILER_SOURCE_COMMIT" "$ATTO_APPROVED_COMPILER_SOURCE_TREE"
 # No source crossing organization boundaries. All AttoXP source remains in
 # this repository; the operator must provision the compiler independently.
 make lib
