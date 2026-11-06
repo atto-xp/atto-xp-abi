@@ -1,0 +1,20 @@
+# Reviewed official compiler pin policy (no enrolled compilers yet)
+
+A self-supplied compiler binary checksum is not sufficient authority for the
+AttoXP guest-to-ABI bridge. Both production bridge entrypoints must now match
+the *exact* SHA-256 + compiler source commit + compiler source Git tree to an
+entry in committed ci/approved-compilers.tsv. All pins must be independently
+reviewed. The default committed pin list intentionally contains no candidates.
+
+A reviewer must independently establish compiler artifact provenance and
+approvals before enrolling a candidate. A binary pin alone is not proof of a
+reproducible build, source authenticity, code signing, or real AttoLang guest
+execution. A pinned compiler must still compile a real .atto guest, execute the
+linked native ABI and emit a separate exact-head receipt. This policy does not
+replace runtime isolation or prevent all time-of-check/time-of-use races; use a
+single-tenant protected tool directory and immutable runtime artifact.
+
+Source-level mutation tests kill the deleted-allowlist-check mutant. The
+workflow reports POLICY_ONLY and ATTO_GUEST=NOT_EXECUTED. This change does not
+mirror private compiler source across organizations or modify other agents'
+ongoing PRs.

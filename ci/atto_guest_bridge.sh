@@ -28,6 +28,11 @@ cd "$(/usr/bin/dirname "$0")/.."
 /usr/bin/test "$(/usr/bin/git rev-parse 'HEAD^{tree}')" = "$ATTOXP_EXPECTED_TREE"
 /usr/bin/git diff --quiet --
 /usr/bin/git diff --cached --quiet --
+: "${ATTOXP_ATTO_LLVM_SOURCE_COMMIT:?reviewed compiler source commit required}"
+: "${ATTOXP_ATTO_LLVM_SOURCE_TREE:?reviewed compiler source tree required}"
+python3 ci/verify_approved_compiler.py \
+  "$ATTOXP_ATTO_LLVM_COMPILER" "$ATTOXP_ATTO_LLVM_SHA256" \
+  "$ATTOXP_ATTO_LLVM_SOURCE_COMMIT" "$ATTOXP_ATTO_LLVM_SOURCE_TREE"
 for pair in \
   "ATTOXP_ATTO_LLVM_COMPILER ATTOXP_ATTO_LLVM_SHA256" \
   "ATTOXP_CLANG ATTOXP_CLANG_SHA256" \
