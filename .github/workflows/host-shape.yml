@@ -18,6 +18,18 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Compile static native library, link counter, execute 42 and negatives
         run: make test
+      - name: Execute independent bounded wire model and kill two production source mutants
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/formal_wire_mutants.sh
+      - name: Archive compiled wire mutation counterexamples
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: attoxp-abi-formal-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: evidence/formal/
+          if-no-files-found: error
+          retention-days: 30
       - name: Build and execute native library under ASan and UBSan
         run: make asan
       - name: Verify native exported ABI symbols
