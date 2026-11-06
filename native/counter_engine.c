@@ -1,4 +1,5 @@
 #include "../include/attoxp_counter_engine_v1.h"
+#include "attoxp_counter_step.h"
 #include <errno.h>
 #include <limits.h>
 #include <stddef.h>
@@ -139,24 +140,17 @@ axp_ui_result axp_host_apply_v1(axp_host_engine_v1 *host,
    * generation, revision and replay fence have been verified. */
   uint8_t snapshot[ATTOXP_UI_MAX_OPS * AXP_COUNTER_WIRE_OP_BYTES];
   memcpy(snapshot, batch->encoded_data, batch->encoded_size);
-  /* Decode the complete bounded owned snapshot; no partial commit. */
+  /* Decode and validate the entire snapshot before any mutation. */
   int64_t next = s->counter;
   for (uint32_t i = 0; i < batch->operation_count; i++) {
     const uint8_t *p = snapshot + i * AXP_COUNTER_WIRE_OP_BYTES;
-    uint32_t raw = (uint32_t)p[1] | ((uint32_t)p[2] << 8) |
-                   ((uint32_t)p[3] << 16) | ((uint32_t)p[4] << 24);
-    int64_t n = raw <= INT32_MAX ? (int64_t)raw : (int64_t)raw - 4294967296LL;
-    if (p[0] == 1) next += n;          /* ADD */
-    else if (p[0] == 2) next = n;     /* SET */
-    else if (p[0] == 3 && n == 0) next = 0; /* RESET */
-    else {
+    int64_t candidate = next;
+    const axp_ui_result parsed = axp_counter_decode_step(next,p,&candidate);
+    if (parsed != AXP_UI_OK) {
       pthread_mutex_unlock(&host->lock);
-      return AXP_UI_BAD_ARGUMENT;
+      return parsed;
     }
-    if (next < AXP_COUNTER_MIN || next > AXP_COUNTER_MAX) {
-      pthread_mutex_unlock(&host->lock);
-      return AXP_UI_QUOTA;
-    }
+    next = candidate;
   }
   s->counter = next;
   s->revision++;
