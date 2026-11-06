@@ -18,3 +18,23 @@ Source-level mutation tests kill the deleted-allowlist-check mutant. The
 workflow reports POLICY_ONLY and ATTO_GUEST=NOT_EXECUTED. This change does not
 mirror private compiler source across organizations or modify other agents'
 ongoing PRs.
+
+## Eliminate checked-path replacement before compiler execution
+
+A hash check followed by a separate pathname execution leaves a TOCTOU
+window. Both official compiler bridge scripts now invoke
+`ci/sealed_compiler_launcher.py` instead of executing the separately
+checked pathname. The launcher stages the approved, byte-exact **ELF**
+into a Linux `memfd`, checks the compiler source pin and staged SHA-256,
+seals writes/growth/shrink and executes **the same sealed descriptor**.
+
+Dedicated hosted tests compile a disposable stand-in C ELF, stage and
+seal it, swap the original pathname for a different executable, and verify
+the **sealed original** returns the expected exit status. The fake ELF is
+not enrolled in the committed production pin manifest, and the tests do not
+claim AttoLang guest or ABI execution.
+
+The compiler and its shared libraries remain subject to system/runtime
+loader and filesystem authority, so deployment must isolate the runner,
+toolchain libraries and source checkout. This enhancement closes the binary
+path replacement window, not the full compiler supply-chain problem.

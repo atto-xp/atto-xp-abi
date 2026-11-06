@@ -42,7 +42,10 @@ for pair in \
 done
 work="$(/usr/bin/mktemp -d)"
 trap '/usr/bin/rm -rf -- "$work"' EXIT
-"$ATTOXP_ATTO_LLVM_COMPILER" tests/atto_guest_value.atto > "$work/guest.ll"
+python3 ci/sealed_compiler_launcher.py \
+  "$ATTOXP_ATTO_LLVM_COMPILER" "$ATTOXP_ATTO_LLVM_SHA256" \
+  "$ATTOXP_ATTO_LLVM_SOURCE_COMMIT" "$ATTOXP_ATTO_LLVM_SOURCE_TREE" \
+  tests/atto_guest_value.atto > "$work/guest.ll"
 /usr/bin/test -s "$work/guest.ll"
 "$ATTOXP_CLANG" -x ir -c "$work/guest.ll" -o "$work/guest.o"
 # ELF symbol rename preserves compiler-produced instructions. No generated
