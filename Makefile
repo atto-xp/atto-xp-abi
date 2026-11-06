@@ -10,6 +10,8 @@ lib:
 test: lib guest-bridge-stubs bridge-host
 	$(CC) $(CFLAGS) -UNDEBUG tests/abi_header_test.c -o .build/abi_header_test
 	.build/abi_header_test
+	$(CC) $(CFLAGS) -UNDEBUG tests/counter_step_oracle.c -o .build/counter_step_oracle
+	.build/counter_step_oracle
 	$(CC) $(CFLAGS) -UNDEBUG -pthread tests/native_counter_test.c .build/libattoxp_counter.a -o .build/native_counter_test
 	@.build/native_counter_test > .build/native_counter.out && printf '42\n' | diff -u - .build/native_counter.out && printf 'STATIC-LIB ABI-linked counter: 42\n'
 	$(CC) $(CFLAGS) -UNDEBUG native/attoxp_wire.c tests/wire_test.c -o .build/wire_test
