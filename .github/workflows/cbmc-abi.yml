@@ -1,0 +1,28 @@
+name: AttoXP CBMC bounded C ABI proof
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  cbmc-abi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Install pinned Ubuntu CBMC 5.95.1 package
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cbmc=5.95.1-4ubuntu1
+          cbmc --version | grep '5.95.1'
+      - name: Prove native ABI shape validator implication (NOT native execution)
+        run: |
+          cbmc formal/abi_shape_cbmc.c --function main \
+            --bounds-check --pointer-check --signed-overflow-check \
+            --unsigned-overflow-check --unwinding-assertions
