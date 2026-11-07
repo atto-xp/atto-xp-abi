@@ -52,7 +52,7 @@ class SealedCompilerTests(unittest.TestCase):
         child = os.fork()
         if child == 0:
             try:
-                os.execve(fd, [str(self.binary)], dict(os.environ))
+                launch.exec_staged_compiler(fd, str(self.binary), "fixture.atto")
             except Exception:
                 os._exit(127)
         _, status = os.waitpid(child, 0)
@@ -98,6 +98,68 @@ class SealedCompilerTests(unittest.TestCase):
             f"llvm\t{self.commit}\t{self.tree}\t{digest}\n")
         with self.assertRaisesRegex(pins.AdmissionError, "not a native ELF"):
             self.stage(binary=script,digest=digest)
+
+    def test_compiler_environment_is_strict_allowlist(self):
+        expected = {"PATH":"/usr/bin:/bin", "LANG":"C", "LC_ALL":"C",
+                    "TZ":"UTC", "HOME":"/nonexistent"}
+        self.assertEqual(launch.clean_compiler_env(), expected)
+        hostile = ["LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH",
+                   "GCC_EXEC_PREFIX", "COMPILER_PATH", "CPATH",
+                   "LIBRARY_PATH", "PYTHONPATH", "NODE_OPTIONS",
+                   "BASH_ENV", "RUSTFLAGS", "ATTOXP_TEST_INJECTION"]
+        old = {key: os.environ.get(key) for key in hostile}
+        try:
+            for key in hostile:
+                os.environ[key] = "/tmp/injected"
+            self.assertEqual(launch.clean_compiler_env(), expected)
+        finally:
+            for key, value in old.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_dynamic_loader_injection_cannot_reach_executed_elf(self):
+        # Build before setting LD_* variables so neither C compiler nor linker
+        # can be influenced by this test's deliberately hostile environment.
+        self.build(self.binary, 42)
+        c = self.binary.with_suffix(".c")
+        c.write_text("""
+#include <stdlib.h>
+#include <string.h>
+int main(void) {
+    if (getenv("LD_PRELOAD") || getenv("LD_AUDIT") ||
+        getenv("LD_LIBRARY_PATH") || getenv("CPATH") ||
+        getenv("GCC_EXEC_PREFIX") || getenv("COMPILER_PATH") ||
+        getenv("PYTHONPATH") || getenv("ATTOXP_TEST_INJECTION"))
+        return 91;
+    if (!getenv("LC_ALL") || strcmp(getenv("LC_ALL"), "C") != 0)
+        return 92;
+    return 42;
+}
+""")
+        subprocess.run(["cc", "-O2", str(c), "-o", str(self.binary)],
+                       check=True, capture_output=True)
+        self.binary.chmod(0o500)
+        digest = hashlib.sha256(self.binary.read_bytes()).hexdigest()
+        self.list.write_text(pins.HEADER + "\n" +
+            f"llvm\t{self.commit}\t{self.tree}\t{digest}\n")
+        hostile = ["LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "CPATH",
+                   "GCC_EXEC_PREFIX", "COMPILER_PATH", "PYTHONPATH",
+                   "ATTOXP_TEST_INJECTION"]
+        old = {key: os.environ.get(key) for key in hostile}
+        try:
+            # No real preload is installed; only env smuggling is attempted.
+            for key in hostile:
+                os.environ[key] = "/tmp/does-not-exist"
+            fd = self.stage(digest=digest)
+            self.assertEqual(self.execute_descriptor(fd), 42)
+        finally:
+            for key, value in old.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
     def test_symlink_and_group_writable_path_denied(self):
         link = self.root / "symlink"

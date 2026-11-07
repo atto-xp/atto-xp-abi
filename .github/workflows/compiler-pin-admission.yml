@@ -36,6 +36,43 @@ jobs:
           set -euo pipefail
           python3 tests/sealed_compiler_execution_test.py 2>&1 | tee .compiler-fd-test.log
           grep -Fx 'ATTOXP_COMPILER_SEALED_FD_EXECUTION_HOST_ONLY_PASS' .compiler-fd-test.log
+      - name: Mutate compiler environment allowlist and require named leak witness
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .build/mutant
+          cp ci/sealed_compiler_launcher.py .build/mutant/launcher.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path(".build/mutant/launcher.py")
+          text=p.read_text()
+          marker='def clean_compiler_env():'
+          assert text.count(marker)==1
+          original='''    return {
+        "PATH": "/usr/bin:/bin",
+        "LANG": "C",
+        "LC_ALL": "C",
+        "TZ": "UTC",
+        "HOME": "/nonexistent",
+    }'''
+          assert text.count(original)==1
+          p.write_text(text.replace(original, '    return dict(os.environ)'))
+          PY
+          python3 - <<'PY'
+          import importlib.util
+          import os
+          import sys
+          sys.path.insert(0,"ci")
+          from sealed_compiler_launcher import clean_compiler_env
+          spec=importlib.util.spec_from_file_location("mutated_launcher",".build/mutant/launcher.py")
+          mutant=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mutant)
+          os.environ["ATTOXP_TEST_INJECTION"]="malicious-injected-runtime-value"
+          assert "ATTOXP_TEST_INJECTION" not in clean_compiler_env()
+          assert mutant.clean_compiler_env()["ATTOXP_TEST_INJECTION"] == \
+              "malicious-injected-runtime-value"
+          print("ATTOXP_COMPILER_ENV_SOURCE_MUTANT_CAUGHT=PASS")
+          PY
       - name: Mutate real production pin check and require named counterexample
         shell: bash
         run: |
