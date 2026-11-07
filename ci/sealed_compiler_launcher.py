@@ -79,6 +79,22 @@ def stage_compiler(binary, digest, commit, tree, pin_path=pins.PINS):
         if sealed >= 0 and sys.exc_info()[0] is not None:
             os.close(sealed)
 
+# Dynamic loader / compiler driver variables are not inherited from the caller.
+# This does not authenticate shared libraries; it removes injection authority
+# from LD_PRELOAD, LD_AUDIT, LD_LIBRARY_PATH, CPATH, GCC_EXEC_PREFIX and peers.
+def clean_compiler_env():
+    return {
+        "PATH": "/usr/bin:/bin",
+        "LANG": "C",
+        "LC_ALL": "C",
+        "TZ": "UTC",
+        "HOME": "/nonexistent",
+    }
+
+def exec_staged_compiler(fd, binary, guest):
+    # Calls the same sealed fd staged by stage_compiler, not the original path.
+    os.execve(fd, [binary, guest], clean_compiler_env())
+
 def main(argv):
     if len(argv) != 6:
         print("usage: sealed_compiler_launcher.py ABS_ELF SHA256 COMMIT TREE GUEST", file=sys.stderr)
@@ -88,7 +104,7 @@ def main(argv):
         fd = stage_compiler(binary, digest, commit, tree)
         # fexecve on a sealed FD preserves the bytes authenticated above,
         # regardless of a subsequent pathname rename or replacement.
-        os.execve(fd, [binary, guest], dict(os.environ))
+        exec_staged_compiler(fd, binary, guest)
     except (pins.AdmissionError, OSError) as exc:
         print("ATTOXP_SEALED_COMPILER_DENIED: " + str(exc), file=sys.stderr)
         return 3

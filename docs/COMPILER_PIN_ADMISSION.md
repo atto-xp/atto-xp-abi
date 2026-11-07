@@ -38,3 +38,18 @@ The compiler and its shared libraries remain subject to system/runtime
 loader and filesystem authority, so deployment must isolate the runner,
 toolchain libraries and source checkout. This enhancement closes the binary
 path replacement window, not the full compiler supply-chain problem.
+
+## Compiler environment injection and loader control
+
+The fd-execution launcher previously copied the caller's complete environment
+into the compiler process. A malicious `LD_PRELOAD`, `LD_AUDIT`,
+`LD_LIBRARY_PATH`, `GCC_EXEC_PREFIX`, `COMPILER_PATH`, or
+`CPATH` could change its runtime behavior even when the compiler's own ELF
+bytes were sealed. The launcher now passes only fixed locale, timezone,
+PATH, and nonwritable HOME values. All caller-provided environment variables
+are absent from the child. Host-native tests execute a real C ELF with
+adversarial loader/driver variables set and require them to be absent in the
+child. The real environment guard is also source-mutated to a fail-open
+pass-through, and the mutation must be caught. This is a local environment
+isolation gate, not an attestation of dynamic library bytes, OS sandboxing,
+or of an official AttoLang compiler/guest.
