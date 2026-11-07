@@ -48,15 +48,12 @@ jobs:
           text=p.read_text()
           marker='def clean_compiler_env():'
           assert text.count(marker)==1
-          original='''    return {
-        "PATH": "/usr/bin:/bin",
-        "LANG": "C",
-        "LC_ALL": "C",
-        "TZ": "UTC",
-        "HOME": "/nonexistent",
-    }'''
-          assert text.count(original)==1
-          p.write_text(text.replace(original, '    return dict(os.environ)'))
+          start=text.index('def clean_compiler_env():')
+          end=text.index('def exec_staged_compiler(', start)
+          original=text[start:end]
+          assert original.count('    return {')==1
+          text=text[:start] + 'def clean_compiler_env():\n    return dict(os.environ)\n\n' + text[end:]
+          p.write_text(text)
           PY
           python3 - <<'PY'
           import importlib.util
