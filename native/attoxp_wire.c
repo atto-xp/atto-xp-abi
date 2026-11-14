@@ -135,7 +135,7 @@ static int valid_id(uint32_t id) { return id >= 1 && id <= AXP_UI_MAX_NODES; }
 axp_ui_result axp_wire_validate(const axp_wire_tree *before, const uint8_t *data,
                                 size_t size, uint32_t operation_count,
                                 axp_wire_tree *t) {
-  if (!before || !data || !t || size == 0 || size > ATTOXP_UI_MAX_BYTES)
+  if (!before || !data || !t || before == t || size == 0 || size > ATTOXP_UI_MAX_BYTES)
     return AXP_UI_BAD_ARGUMENT;
   if (operation_count == 0 || operation_count > ATTOXP_UI_MAX_OPS)
     return AXP_UI_QUOTA;
