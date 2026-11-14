@@ -50,6 +50,10 @@ int main(void) {
   assert(axp_wire_validate(&before,base,writer.size,2,&after) == AXP_UI_OK);
   check_result(&before,&after,AXP_UI_OK);
   const axp_wire_tree unmodified = before;
+  /* An in-place output would corrupt the live tree on a later invalid op. */
+  assert(axp_wire_validate(&before,base,writer.size,2,&before) ==
+         AXP_UI_BAD_ARGUMENT);
+  assert(memcmp(&before,&unmodified,sizeof(before)) == 0);
 
   /* Mutate each valid byte through 16 deterministic value changes.
    * This is not an assumption that each mutation must be rejected; any
