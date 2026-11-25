@@ -1,0 +1,46 @@
+name: AttoXP official compiler admission negative controls
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  adversarial-compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2 pinned
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact head/tree and native tools
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          printf 'head=%s\ntree=%s\nrun=%s\nattempt=%s\n' \
+            "$(git rev-parse HEAD)" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          clang --version
+          objcopy --version | head -n 1
+      - name: Unprovisioned compiler must never claim guest execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          output="$(env -u ATTOXP_ATTO_LLVM_COMPILER bash ci/atto_guest_metamorphic.sh 2>&1)"
+          status=$?
+          set -e
+          test "$status" -ne 0
+          grep -F 'approved compiler binary path required' <<<"$output"
+          ! grep -Fq 'ATTOXP_GUEST_DIFFERENTIAL_NATIVE_ABI_EXECUTED' <<<"$output"
+          echo 'ATTOXP_UNPROVISIONED_GUEST=NOT_EXECUTED'
+      - name: Compile native fake compilers and require two independent failures
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/atto_guest_adversarial.sh | tee "$RUNNER_TEMP/attoxp-negative.log"
+          grep -Fx 'ATTOXP_CONSTANT_ELF_COMPILER_REJECTED=PASS' "$RUNNER_TEMP/attoxp-negative.log"
+          grep -Fx 'ATTOXP_INVALID_SOURCE_ELF_COMPILER_REJECTED=PASS' "$RUNNER_TEMP/attoxp-negative.log"
+          echo 'ATTOXP_OFFICIAL_COMPILER_GUEST=NOT_EXECUTED'
