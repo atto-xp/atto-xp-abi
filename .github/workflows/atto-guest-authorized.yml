@@ -1,0 +1,49 @@
+name: AttoXP authorized AttoLang LLVM guest to native ABI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest:
+    # This runner is provisioned by an administrator with an approved compiled
+    # oreslang-llvmc binary. No private cross-org source or checkout token here.
+    runs-on: [self-hosted, linux, x64, atto-compiler-authorized]
+    environment: atto-xp-compiler-approval
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2 pinned
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Check source and establish immutable receipt identities
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          echo "ATTOXP_EXPECTED_HEAD=$EXPECTED_HEAD" >> "$GITHUB_ENV"
+          echo "ATTOXP_EXPECTED_TREE=$(git rev-parse HEAD^{tree})" >> "$GITHUB_ENV"
+          printf 'head=%s\ntree=%s\nrun=%s\nattempt=%s\n' \
+            "$(git rev-parse HEAD)" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+      - name: Compile two real .atto programs, link genuine ABI and reject invalid guest
+        shell: bash
+        env:
+          ATTOXP_ATTO_LLVM_COMPILER: ${{ vars.ATTOXP_ATTO_LLVM_COMPILER }}
+          ATTOXP_ATTO_LLVM_SHA256: ${{ vars.ATTOXP_ATTO_LLVM_SHA256 }}
+          ATTOXP_CLANG: ${{ vars.ATTOXP_CLANG }}
+          ATTOXP_CLANG_SHA256: ${{ vars.ATTOXP_CLANG_SHA256 }}
+          ATTOXP_OBJCOPY: ${{ vars.ATTOXP_OBJCOPY }}
+          ATTOXP_OBJCOPY_SHA256: ${{ vars.ATTOXP_OBJCOPY_SHA256 }}
+        run: |
+          set -euo pipefail
+          bash ci/atto_guest_metamorphic.sh | tee "$RUNNER_TEMP/attoxp-guest-candidate.txt"
+          grep -F 'ATTOXP_GUEST_DIFFERENTIAL_NATIVE_ABI_EXECUTED' "$RUNNER_TEMP/attoxp-guest-candidate.txt"
+          grep -Fx 'NATIVE_UI_EFFECT=NOT_EXECUTED' "$RUNNER_TEMP/attoxp-guest-candidate.txt"
+      - name: Preserve candidate output for independent source-provenance review
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: attoxp-guest-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/attoxp-guest-candidate.txt
+          if-no-files-found: ignore
