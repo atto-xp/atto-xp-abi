@@ -18,6 +18,37 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Compile static native library, link counter, execute 42 and negatives
         run: make test
+      - name: Discharge bounded SMT wire safety and weakened-guard negative
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y z3
+          version="$(z3 -version)"
+          test "$version" = "Z3 version 4.8.12 - 64 bit" || {
+            echo "Unreviewed Z3 solver version: $version" >&2
+            exit 78
+          }
+          sha256sum "$(command -v z3)"
+          actual="$(z3 -smt2 formal/wire_batch_invariants.smt2)"
+          expected="$(printf 'unsat\nunsat\nunsat\nunsat\nsat\nsat')"
+          test "$actual" = "$expected" || {
+            printf 'Unexpected proof/mutation output:\n%s\n' "$actual" >&2
+            exit 1
+          }
+          echo 'SMT_MODEL_ONLY=PASS; NATIVE_SOURCE_REFINEMENT=SEPARATE'
+      - name: Execute independent bounded wire model and kill two production source mutants
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/formal_wire_mutants.sh
+      - name: Archive compiled wire mutation counterexamples
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: attoxp-abi-formal-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: evidence/formal/
+          if-no-files-found: error
+          retention-days: 30
       - name: Build and execute native library under ASan and UBSan
         run: make asan
       - name: Verify native exported ABI symbols
