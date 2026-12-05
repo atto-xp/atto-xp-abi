@@ -43,14 +43,10 @@ jobs:
           cp native/attoxp_wire.c .build/mutated/native/
           cp tests/wire_boundary_hardening_test.c .build/mutated/tests/
           cp include/*.h .build/mutated/include/
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('.build/mutated/native/attoxp_wire.c')
-          data=p.read_text()
-          guard='if (!c || !op || c->offset > c->size || (c->size && !c->data)) return -1;'
-          assert data.count(guard)==1, 'expected exactly one source guard'
-          p.write_text(data.replace(guard, guard.replace('return -1;', 'return 0;')))
-          PY
+          rustc --edition=2021 -D warnings --test tools/exact_source_mutation.rs -o "$RUNNER_TEMP/abi_mutation_tests"
+          "$RUNNER_TEMP/abi_mutation_tests"
+          rustc --edition=2021 -D warnings tools/exact_source_mutation.rs -o "$RUNNER_TEMP/abi_mutation"
+          "$RUNNER_TEMP/abi_mutation" .build/mutated/native/attoxp_wire.c .build/mutated/native/attoxp_wire.c 'if (!c || !op || c->offset > c->size || (c->size && !c->data)) return -1;' 'if (!c || !op || c->offset > c->size || (c->size && !c->data)) return 0;'
           clang -std=c11 -O1 -g -Wall -Wextra -Werror -pedantic -UNDEBUG \
             .build/mutated/native/attoxp_wire.c \
             .build/mutated/tests/wire_boundary_hardening_test.c \

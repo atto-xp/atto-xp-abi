@@ -40,14 +40,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('native/attoxp_counter_step.h')
-          content=p.read_text()
-          before='  if (next < AXP_COUNTER_MIN || next > AXP_COUNTER_MAX)\n    return AXP_UI_QUOTA;\n'
-          assert content.count(before)==1,'counter quota guard changed'
-          p.write_text(content.replace(before,'',1))
-          PY
+          rustc --edition=2021 -D warnings --test tools/exact_source_mutation.rs -o "$RUNNER_TEMP/abi_mutation_tests"
+          "$RUNNER_TEMP/abi_mutation_tests"
+          rustc --edition=2021 -D warnings tools/exact_source_mutation.rs -o "$RUNNER_TEMP/abi_mutation"
+          "$RUNNER_TEMP/abi_mutation" native/attoxp_counter_step.h native/attoxp_counter_step.h $'  if (next < AXP_COUNTER_MIN || next > AXP_COUNTER_MAX)\n    return AXP_UI_QUOTA;\n' ''
           if timeout 120s cbmc formal/counter_step_cbmc.c --function main \
              --unwind 6 --unwinding-assertions --bounds-check \
              --pointer-check --signed-overflow-check --unsigned-overflow-check \
@@ -63,14 +59,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          path = Path('include/attoxp_ui_abi_v1.h')
-          source = path.read_text()
-          before = '    batch->reserved_zero == 0 &&\n'
-          assert source.count(before) == 1, 'ABI predicate mutated unexpectedly'
-          path.write_text(source.replace(before, '', 1))
-          PY
+          "$RUNNER_TEMP/abi_mutation" include/attoxp_ui_abi_v1.h include/attoxp_ui_abi_v1.h $'    batch->reserved_zero == 0 &&\n' ''
           if cbmc formal/abi_shape_cbmc.c --function main \
             --bounds-check --pointer-check --signed-overflow-check \
             --unsigned-overflow-check --unwinding-assertions > /tmp/cbmc-mutant.log 2>&1; then
