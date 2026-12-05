@@ -50,6 +50,53 @@ int main(void) {
   assert(axp_wire_validate(&before,base,writer.size,2,&after) == AXP_UI_OK);
   check_result(&before,&after,AXP_UI_OK);
   const axp_wire_tree unmodified = before;
+  /* An in-place output would corrupt the live tree on a later invalid op. */
+  assert(axp_wire_validate(&before,base,writer.size,2,&before) ==
+         AXP_UI_BAD_ARGUMENT);
+  assert(memcmp(&before,&unmodified,sizeof(before)) == 0);
+
+  /* Partially overlapping before/after trees are equally forbidden.
+   * A pointer equality check alone would permit undefined memcpy overlap. */
+  union {
+    axp_wire_tree aligned[2];
+    uint8_t bytes[2 * sizeof(axp_wire_tree)];
+  } storage;
+  memset(&storage, 0, sizeof(storage));
+  axp_wire_tree *live = &storage.aligned[0];
+  axp_wire_tree *partial =
+      (axp_wire_tree *)(void *)(storage.bytes + _Alignof(axp_wire_tree));
+  axp_wire_tree_init(live);
+  assert(axp_wire_validate(live, base, writer.size, 2, partial) ==
+         AXP_UI_BAD_ARGUMENT);
+  assert(memcmp(live, &unmodified, sizeof(*live)) == 0);
+
+  /* Byte input cannot alias the output staging tree: the snapshot memcpy
+   * would otherwise clobber the serialized batch before parsing it. */
+  axp_wire_tree stage;
+  memset(&stage, 0, sizeof(stage));
+  memcpy(&stage, base, writer.size);
+  const axp_wire_tree staged_snapshot = stage;
+  assert(axp_wire_validate(&before, (const uint8_t *)&stage,
+                           writer.size, 2, &stage) == AXP_UI_BAD_ARGUMENT);
+  assert(memcmp(&stage, &staged_snapshot, sizeof(stage)) == 0);
+  assert(memcmp(&before, &unmodified, sizeof(before)) == 0);
+
+  /* Public parser/writer helpers must fail closed on invalid input. */
+  assert(!axp_wire_valid_text(NULL, 1));
+  axp_wire_cursor cursor;
+  axp_wire_op op;
+  axp_wire_cursor_init(&cursor, base, writer.size);
+  cursor.offset = cursor.size + 1;
+  assert(axp_wire_next(&cursor, &op) == -1);
+  assert(axp_wire_next(NULL, &op) == -1);
+  assert(axp_wire_next(&cursor, NULL) == -1);
+  axp_wire_writer_init(&writer, base, sizeof(base));
+  axp_wire_write_set_text(&writer, 2, NULL, 2);
+  assert(writer.overflowed);
+  axp_wire_writer_init(&writer, base, sizeof(base));
+  axp_wire_write_create(&writer, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
+  axp_wire_write_create(&writer, AXP_NODE_TEXT, 2, 1, 0,
+                        (const uint8_t *)"count 42", 8);
 
   /* Mutate each valid byte through 16 deterministic value changes.
    * This is not an assumption that each mutation must be rejected; any

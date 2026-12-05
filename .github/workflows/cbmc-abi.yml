@@ -1,0 +1,81 @@
+name: AttoXP CBMC bounded C ABI proof
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  cbmc-abi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Install pinned Ubuntu CBMC 5.95.1 package
+        timeout-minutes: 3
+        run: |
+          sudo timeout 90s apt-get update -qq
+          sudo timeout 90s apt-get install -y cbmc=5.95.1-4ubuntu1
+          cbmc --version | grep '5.95.1'
+      - name: Prove native ABI shape validator implication (NOT native execution)
+        timeout-minutes: 2
+        run: |
+          cbmc formal/abi_shape_cbmc.c --function main \
+            --bounds-check --pointer-check --signed-overflow-check \
+            --unsigned-overflow-check --unwinding-assertions
+
+      - name: Verify production counter arithmetic by symbolic CBMC
+        timeout-minutes: 3
+        run: |
+          cbmc formal/counter_step_cbmc.c --function main \
+            --unwind 6 --unwinding-assertions --bounds-check \
+            --pointer-check --signed-overflow-check --unsigned-overflow-check
+      - name: Negative control - removing production counter quota must fail CBMC
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('native/attoxp_counter_step.h')
+          content=p.read_text()
+          before='  if (next < AXP_COUNTER_MIN || next > AXP_COUNTER_MAX)\n    return AXP_UI_QUOTA;\n'
+          assert content.count(before)==1,'counter quota guard changed'
+          p.write_text(content.replace(before,'',1))
+          PY
+          if timeout 120s cbmc formal/counter_step_cbmc.c --function main \
+             --unwind 6 --unwinding-assertions --bounds-check \
+             --pointer-check --signed-overflow-check --unsigned-overflow-check \
+             > /tmp/counter-mutant.log 2>&1; then
+            echo "ERROR: a missing production quota guard passed CBMC" >&2
+            exit 1
+          fi
+          grep -F 'VERIFICATION FAILED' /tmp/counter-mutant.log
+          grep -E 'assertion actual == expected_status.*FAILURE' /tmp/counter-mutant.log
+          git show HEAD:native/attoxp_counter_step.h > native/attoxp_counter_step.h
+      - name: Negative control - omitting reserved_zero check must fail verification
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('include/attoxp_ui_abi_v1.h')
+          source = path.read_text()
+          before = '    batch->reserved_zero == 0 &&\n'
+          assert source.count(before) == 1, 'ABI predicate mutated unexpectedly'
+          path.write_text(source.replace(before, '', 1))
+          PY
+          if cbmc formal/abi_shape_cbmc.c --function main \
+            --bounds-check --pointer-check --signed-overflow-check \
+            --unsigned-overflow-check --unwinding-assertions > /tmp/cbmc-mutant.log 2>&1; then
+            echo 'ERROR: deliberately weakened ABI validator passed CBMC' >&2
+            exit 1
+          fi
+          grep -F 'VERIFICATION FAILED' /tmp/cbmc-mutant.log
+          git show HEAD:include/attoxp_ui_abi_v1.h > include/attoxp_ui_abi_v1.h
