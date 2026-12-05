@@ -13,7 +13,7 @@ extern void __CPROVER_assume(_Bool);
 
 int main(void) {
   const int64_t current=nondet_i64();
-  __CPROVER_assume(current >= AXP_COUNTER_MIN && current <= AXP_COUNTER_MAX);
+  /* Include the entire int64 domain; invalid current must fail closed. */
   uint8_t bytes[5];
   for (unsigned i=0;i<5;i++) bytes[i]=nondet_u8();
   int64_t result=INT64_MIN;
@@ -27,7 +27,8 @@ int main(void) {
     ? unsigned_value - 4294967296LL : unsigned_value;
   int64_t expected_count=current;
   axp_ui_result expected_status=AXP_UI_OK;
-  if (bytes[0]==1u) expected_count=current+n;
+  if (current < AXP_COUNTER_MIN || current > AXP_COUNTER_MAX) expected_status=AXP_UI_QUOTA;
+  else if (bytes[0]==1u) expected_count=current+n;
   else if(bytes[0]==2u) expected_count=n;
   else if(bytes[0]==3u && n==0) expected_count=0;
   else expected_status=AXP_UI_BAD_ARGUMENT;

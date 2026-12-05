@@ -21,6 +21,13 @@ int main(void) {
   unsigned char byte = nondet_uchar();
   batch.encoded_data = nondet_uchar() ? &byte : 0;
 
+  const _Bool expected = batch.struct_size == sizeof(batch) &&
+    batch.reserved_zero == 0u && batch.scene.generation != 0u &&
+    (batch.scene.nonce_hi != 0u || batch.scene.nonce_lo != 0u) &&
+    batch.encoded_data != 0 && batch.encoded_size >= 1u &&
+    batch.encoded_size <= 65536u && batch.operation_count >= 1u &&
+    batch.operation_count <= 256u;
+  assert(!!axp_ui_valid_batch_shape(&batch) == expected);
   if (axp_ui_valid_batch_shape(&batch)) {
     assert(batch.struct_size == sizeof(batch));
     assert(batch.reserved_zero == 0u);

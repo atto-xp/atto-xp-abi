@@ -7,7 +7,7 @@ permissions:
 jobs:
   cbmc-abi:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -56,6 +56,7 @@ jobs:
             exit 1
           fi
           grep -F 'VERIFICATION FAILED' /tmp/counter-mutant.log
+          grep -E 'assertion actual == expected_status.*FAILURE' /tmp/counter-mutant.log
           git show HEAD:native/attoxp_counter_step.h > native/attoxp_counter_step.h
       - name: Negative control - omitting reserved_zero check must fail verification
         timeout-minutes: 3
