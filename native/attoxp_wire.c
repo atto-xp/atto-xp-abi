@@ -141,10 +141,24 @@ static int has_text(uint8_t kind) {
 }
 static int valid_id(uint32_t id) { return id >= 1 && id <= AXP_UI_MAX_NODES; }
 
+/* Treat both trees and the wire byte span as disjoint address ranges.
+ * Comparing only tree pointer equality misses partially overlapping buffers;
+ * memcpy on them is undefined, and a wire buffer inside the output gets
+ * overwritten before parsing. Subtraction avoids address-end overflow. */
+static int ranges_overlap(const void *a, size_t an,
+                          const void *b, size_t bn) {
+  const uintptr_t ai = (uintptr_t)a, bi = (uintptr_t)b;
+  if (an == 0 || bn == 0) return 0;
+  return ai <= bi ? bi - ai < an : ai - bi < bn;
+}
+
 axp_ui_result axp_wire_validate(const axp_wire_tree *before, const uint8_t *data,
                                 size_t size, uint32_t operation_count,
                                 axp_wire_tree *t) {
   if (!before || !data || !t || size == 0 || size > ATTOXP_UI_MAX_BYTES)
+    return AXP_UI_BAD_ARGUMENT;
+  if (ranges_overlap(before, sizeof(*before), t, sizeof(*t)) ||
+      ranges_overlap(data, size, t, sizeof(*t)))
     return AXP_UI_BAD_ARGUMENT;
   if (operation_count == 0 || operation_count > ATTOXP_UI_MAX_OPS)
     return AXP_UI_QUOTA;
