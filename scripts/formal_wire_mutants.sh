@@ -18,18 +18,12 @@ cc -std=c11 -O1 -Wall -Wextra -Werror -pedantic -UNDEBUG \
   "$source" "$root/tests/formal_wire_refinement_test.c" -o "$work/baseline"
 "$work/baseline" > "$root/evidence/formal/wire-baseline.log"
 grep -Fq 'WIRE_HOST_REFINEMENT_PASS' "$root/evidence/formal/wire-baseline.log"
+rustc --edition=2021 -D warnings --test "$root/tools/exact_source_mutation.rs" -o "$work/mutate_tests"
+"$work/mutate_tests"
+rustc --edition=2021 -D warnings "$root/tools/exact_source_mutation.rs" -o "$work/mutate"
 mutant() {
   local name="$1" old="$2" new="$3"
-  ORIGINAL="$source" DEST="$work/native/attoxp_wire.c" OLD="$old" NEW="$new" \
-    python3 - <<'PY'
-import os
-s=open(os.environ["ORIGINAL"],encoding="utf8").read()
-old=os.environ["OLD"]
-if s.count(old)!=1:
-    raise SystemExit("Reviewed production guard absent or nonunique")
-open(os.environ["DEST"],"w",encoding="utf8").write(
-    s.replace(old,os.environ["NEW"]))
-PY
+  "$work/mutate" "$source" "$work/native/attoxp_wire.c" "$old" "$new"
   cc -std=c11 -O1 -Wall -Wextra -Werror -pedantic -UNDEBUG \
     "$work/native/attoxp_wire.c" "$root/tests/formal_wire_refinement_test.c" \
     -o "$work/$name" > "$work/$name.compiler" 2>&1 || {
