@@ -51,6 +51,37 @@ static void test_valid_tree_and_round_trip(void) {
   assert(next.live_count == 2 && !next.nodes[3].live && next.nodes[1].children == 1);
 }
 
+static void test_switch_and_slider(void) {
+  /* SWITCH and SLIDER are additive interactive kinds: they carry text and an
+   * action like BUTTON, and SET_TEXT/SET_ACTION apply to them the same way. */
+  axp_wire_tree before, after;
+  axp_wire_tree_init(&before);
+  axp_wire_writer w;
+  axp_wire_writer_init(&w, buf, sizeof buf);
+  axp_wire_write_create(&w, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
+  axp_wire_write_create(&w, AXP_NODE_SWITCH, 2, 1, 11, T("0"), 1);
+  axp_wire_write_create(&w, AXP_NODE_SLIDER, 3, 1, 12, T("42"), 2);
+  assert(!w.overflowed && w.op_count == 3);
+  assert(axp_wire_validate(&before, buf, w.size, w.op_count, &after) == AXP_UI_OK);
+  assert(after.live_count == 3);
+  assert(after.nodes[2].kind == AXP_NODE_SWITCH && after.nodes[2].action == 11);
+  assert(after.nodes[3].kind == AXP_NODE_SLIDER && after.nodes[3].action == 12);
+
+  /* Text and action updates apply to the new kinds exactly as to BUTTON. */
+  axp_wire_writer_init(&w, buf, sizeof buf);
+  axp_wire_write_set_text(&w, 2, T("1"), 1);
+  axp_wire_write_set_action(&w, 3, -5);
+  axp_wire_tree next;
+  assert(axp_wire_validate(&after, buf, w.size, w.op_count, &next) == AXP_UI_OK);
+  assert(next.live_count == 3 && next.nodes[3].action == -5);
+
+  /* Text is optional for the new kinds, like every other kind. */
+  axp_wire_writer_init(&w, buf, sizeof buf);
+  axp_wire_write_create(&w, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
+  axp_wire_write_create(&w, AXP_NODE_SLIDER, 2, 1, 0, NULL, 0);
+  assert(axp_wire_validate(&before, buf, w.size, w.op_count, &after) == AXP_UI_OK);
+}
+
 /* Each builder produces a batch that must be rejected as a whole. */
 typedef void (*build_fn)(axp_wire_writer *);
 static void b_dup(axp_wire_writer *w) {
@@ -94,12 +125,16 @@ static void b_update_missing(axp_wire_writer *w) {
   axp_wire_write_create(w, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
   axp_wire_write_set_text(w, 5, T("x"), 1);
 }
+static void b_set_action_on_column(axp_wire_writer *w) {
+  axp_wire_write_create(w, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
+  axp_wire_write_set_action(w, 1, 3);
+}
 
 static void test_rejections(void) {
   const build_fn cases[] = {b_dup, b_no_root, b_root_parented, b_dangling,
     b_leaf_parent, b_kind, b_id_high, b_id_zero, b_action_on_text,
     b_text_on_column, b_bad_utf8, b_remove_parent_first, b_remove_all,
-    b_update_missing};
+    b_update_missing, b_set_action_on_column};
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
     axp_wire_tree before, after;
     axp_wire_tree_init(&before);
@@ -148,6 +183,8 @@ static void test_mutation_fuzz(void) {
   axp_wire_write_create(&w, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
   axp_wire_write_create(&w, AXP_NODE_TEXT, 2, 1, 0, T("Count: 42"), 9);
   axp_wire_write_create(&w, AXP_NODE_BUTTON, 3, 1, 1, T("+"), 1);
+  axp_wire_write_create(&w, AXP_NODE_SWITCH, 4, 1, 2, T("0"), 1);
+  axp_wire_write_create(&w, AXP_NODE_SLIDER, 5, 1, 3, T("10"), 2);
   axp_wire_write_set_text(&w, 2, T("Count: 43"), 9);
   axp_wire_write_set_action(&w, 3, 2);
   axp_wire_write_remove(&w, 3);
@@ -181,6 +218,7 @@ static void test_mutation_fuzz(void) {
 int main(void) {
   test_utf8();
   test_valid_tree_and_round_trip();
+  test_switch_and_slider();
   test_rejections();
   test_counts_and_quota();
   test_mutation_fuzz();
