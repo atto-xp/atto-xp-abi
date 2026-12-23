@@ -30,7 +30,9 @@ cd "$(/usr/bin/dirname "$0")/.."
 /usr/bin/git diff --cached --quiet --
 : "${ATTOXP_ATTO_LLVM_SOURCE_COMMIT:?reviewed compiler source commit required}"
 : "${ATTOXP_ATTO_LLVM_SOURCE_TREE:?reviewed compiler source tree required}"
-python3 ci/verify_approved_compiler.py \
+mkdir -p .build
+rustc --edition=2021 -D warnings ci/verify_approved_compiler.rs -o .build/verify_approved_compiler
+.build/verify_approved_compiler \
   "$ATTOXP_ATTO_LLVM_COMPILER" "$ATTOXP_ATTO_LLVM_SHA256" \
   "$ATTOXP_ATTO_LLVM_SOURCE_COMMIT" "$ATTOXP_ATTO_LLVM_SOURCE_TREE"
 for pair in \
@@ -42,7 +44,8 @@ for pair in \
 done
 work="$(/usr/bin/mktemp -d)"
 trap '/usr/bin/rm -rf -- "$work"' EXIT
-python3 ci/sealed_compiler_launcher.py \
+rustc --edition=2021 -D warnings ci/sealed_compiler_launcher.rs -o .build/sealed_compiler_launcher
+.build/sealed_compiler_launcher \
   "$ATTOXP_ATTO_LLVM_COMPILER" "$ATTOXP_ATTO_LLVM_SHA256" \
   "$ATTOXP_ATTO_LLVM_SOURCE_COMMIT" "$ATTOXP_ATTO_LLVM_SOURCE_TREE" \
   tests/atto_guest_value.atto > "$work/guest.ll"

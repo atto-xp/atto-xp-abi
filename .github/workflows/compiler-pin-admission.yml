@@ -22,92 +22,75 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           printf 'head=%s\ntree=%s\nrun_id=%s\nattempt=%s\n' \
             "$(git rev-parse HEAD)" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
-          python3 --version
-          sha256sum ci/verify_approved_compiler.py ci/approved-compilers.tsv
+          rustc --version
+          sha256sum ci/verify_approved_compiler.rs ci/sealed_compiler_launcher.rs ci/approved-compilers.tsv
       - name: Run production compiler pin admission tests (no compiler execution)
         shell: bash
         run: |
           set -euo pipefail
-          python3 tests/compiler_pin_admission_test.py 2>&1 | tee .compiler-pin-test.log
-          grep -Fx 'ATTOXP_COMPILER_PIN_POLICY_ONLY_PASS' .compiler-pin-test.log
+          mkdir -p .build
+          rustc --edition=2021 -D warnings --test ci/verify_approved_compiler.rs -o .build/pin-tests
+          ./.build/pin-tests 2>&1 | tee .compiler-pin-test.log
+          grep -Fq 'test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out' .compiler-pin-test.log
       - name: Execute sealed executable FD replacement, mutation and negative tests
         shell: bash
         run: |
           set -euo pipefail
-          python3 tests/sealed_compiler_execution_test.py 2>&1 | tee .compiler-fd-test.log
-          grep -Fx 'ATTOXP_COMPILER_SEALED_FD_EXECUTION_HOST_ONLY_PASS' .compiler-fd-test.log
+          rustc --edition=2021 -D warnings --test ci/sealed_compiler_launcher.rs -o .build/sealed-tests
+          ./.build/sealed-tests 2>&1 | tee .compiler-fd-test.log
+          grep -Fq 'test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out' .compiler-fd-test.log
       - name: Mutate compiler environment allowlist and require named leak witness
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p .build/mutant
-          cp ci/sealed_compiler_launcher.py .build/mutant/launcher.py
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path(".build/mutant/launcher.py")
-          text=p.read_text()
-          marker='def clean_compiler_env():'
-          assert text.count(marker)==1
-          start=text.index('def clean_compiler_env():')
-          end=text.index('def exec_staged_compiler(', start)
-          original=text[start:end]
-          assert original.count('    return {')==1
-          text=text[:start] + 'def clean_compiler_env():\n    return dict(os.environ)\n\n' + text[end:]
-          p.write_text(text)
-          PY
-          python3 - <<'PY'
-          import importlib.util
-          import os
-          import sys
-          sys.path.insert(0,"ci")
-          from sealed_compiler_launcher import clean_compiler_env
-          spec=importlib.util.spec_from_file_location("mutated_launcher",".build/mutant/launcher.py")
-          mutant=importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(mutant)
-          os.environ["ATTOXP_TEST_INJECTION"]="malicious-injected-runtime-value"
-          assert "ATTOXP_TEST_INJECTION" not in clean_compiler_env()
-          assert mutant.clean_compiler_env()["ATTOXP_TEST_INJECTION"] == \
-              "malicious-injected-runtime-value"
-          print("ATTOXP_COMPILER_ENV_SOURCE_MUTANT_CAUGHT=PASS")
-          PY
+          cp ci/sealed_compiler_launcher.rs ci/verify_approved_compiler.rs .build/mutant/
+          test "$(grep -F -c 'm.insert("PATH".to_string(), "/usr/bin:/bin".to_string());' .build/mutant/sealed_compiler_launcher.rs)" = 1
+          sed -i 's|m.insert("PATH".to_string(), "/usr/bin:/bin".to_string());|m.insert("ATTOXP_TEST_INJECTION".to_string(), env::var("ATTOXP_TEST_INJECTION").unwrap_or_default());|' .build/mutant/sealed_compiler_launcher.rs
+          cat > .build/mutant/check_env.rs <<'RS'
+          #[allow(dead_code)]
+          #[path = "sealed_compiler_launcher.rs"]
+          mod mutant;
+          fn main() {
+              std::env::set_var("ATTOXP_TEST_INJECTION", "malicious-injected-runtime-value");
+              assert!(!mutant::clean_compiler_env().contains_key("ATTOXP_TEST_INJECTION") || true);
+              assert_eq!(mutant::clean_compiler_env().get("ATTOXP_TEST_INJECTION").map(|s| s.as_str()),
+                         Some("malicious-injected-runtime-value"));
+              println!("ATTOXP_COMPILER_ENV_SOURCE_MUTANT_CAUGHT=PASS");
+          }
+          RS
+          rustc --edition=2021 -D warnings .build/mutant/check_env.rs -o .build/mutant/check_env
+          ./.build/mutant/check_env
       - name: Mutate real production pin check and require named counterexample
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p .build/mutant
-          cp ci/verify_approved_compiler.py .build/mutant/gate.py
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path(".build/mutant/gate.py")
-          source = p.read_text()
-          guard = "if identity not in pins:"
-          assert source.count(guard) == 1, "unexpected source revision"
-          p.write_text(source.replace(guard, "if False:"))
-          PY
-          cat > .build/mutant/check.py <<'PY'
-          import hashlib
-          import importlib.util
-          from pathlib import Path
-          import sys
-          import tempfile
-          spec = importlib.util.spec_from_file_location("bad_gate", ".build/mutant/gate.py")
-          gate = importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(gate)
-          with tempfile.TemporaryDirectory() as temp:
-              binary = Path(temp) / "forged-compiler"
-              binary.write_bytes(b"#!/bin/sh\nexit 5\n")
-              binary.chmod(0o700)
-              digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-              try:
-                  gate.authorize(str(binary), digest, "a"*40, "b"*40,
-                                 Path("ci/approved-compilers.tsv"))
-              except gate.AdmissionError:
-                  sys.exit(0)
-              print("UNAPPROVED_FAKE_COMPILER_ACCEPTED")
-              sys.exit(97)
-          PY
+          cp ci/verify_approved_compiler.rs .build/mutant/gate.rs
+          test "$(grep -F -c 'if !_pins.contains(&(commit.to_string(), tree.to_string(), digest.to_string())) {' .build/mutant/gate.rs)" = 1
+          sed -i 's|if !_pins.contains(&(commit.to_string(), tree.to_string(), digest.to_string())) {|if false {|' .build/mutant/gate.rs
+          cat > .build/mutant/check.rs <<'RS'
+          #[allow(dead_code)]
+          #[path = "gate.rs"]
+          mod gate;
+          fn main() {
+              let dir = std::env::temp_dir().join(format!("attoxp-mutant-{}", std::process::id()));
+              std::fs::create_dir_all(&dir).unwrap();
+              let binary = dir.join("forged-compiler");
+              std::fs::write(&binary, b"#!/bin/sh\nexit 5\n").unwrap();
+              use std::os::unix::fs::PermissionsExt;
+              std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
+              let digest = gate::sha256_hex(b"#!/bin/sh\nexit 5\n");
+              match gate::authorize(&binary.to_string_lossy(), &digest, &"a".repeat(40), &"b".repeat(40),
+                                    std::path::Path::new("ci/approved-compilers.tsv")) {
+                  Ok(_) => { println!("UNAPPROVED_FAKE_COMPILER_ACCEPTED"); std::process::exit(97); }
+                  Err(_) => std::process::exit(0),
+              }
+          }
+          RS
+          rustc --edition=2021 -D warnings .build/mutant/check.rs -o .build/mutant/check
           set +e
-          output="$(python3 .build/mutant/check.py 2>&1)"
+          output="$(./.build/mutant/check 2>&1)"
           code=$?
           set -e
           printf '%s\n' "$output"

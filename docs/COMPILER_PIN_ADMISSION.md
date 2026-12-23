@@ -23,7 +23,7 @@ ongoing PRs.
 
 A hash check followed by a separate pathname execution leaves a TOCTOU
 window. Both official compiler bridge scripts now invoke
-`ci/sealed_compiler_launcher.py` instead of executing the separately
+`ci/sealed_compiler_launcher.rs` instead of executing the separately
 checked pathname. The launcher stages the approved, byte-exact **ELF**
 into a Linux `memfd`, checks the compiler source pin and staged SHA-256,
 seals writes/growth/shrink and executes **the same sealed descriptor**.
