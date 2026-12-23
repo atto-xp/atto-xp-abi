@@ -21,6 +21,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 #[allow(unused_imports)]
 use std::process::{Command, ExitCode};
+#[allow(unused_imports)]
+use std::os::fd::FromRawFd;
 
 pub const MAX_SIZE: u64 = 1024 * 1024 * 1024;
 
