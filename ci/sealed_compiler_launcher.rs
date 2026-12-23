@@ -40,7 +40,8 @@ extern "C" {
     fn fchmod(fd: i32, mode: u32) -> i32;
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn memfd_create(name: *const std::os::raw::c_char, flags: u32) -> i32;
-    fn execve(fd: i32, argv: *const *const std::os::raw::c_char, envp: *const *const std::os::raw::c_char) -> i32;
+    #[cfg(target_os = "linux")]
+    fn execveat(dirfd: i32, pathname: *const std::os::raw::c_char, argv: *const *const std::os::raw::c_char, envp: *const *const std::os::raw::c_char, flags: i32) -> i32;
     fn fork() -> i32;
     fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
     fn _exit(status: i32) -> !;
@@ -151,7 +152,12 @@ pub fn clean_compiler_env() -> BTreeMap<String, String> {
     m
 }
 
+#[allow(unused_variables)]
 pub fn exec_staged_compiler(fd: i32, binary: &str, guest: &str) -> Result<(), String> {
+    #[cfg(not(target_os = "linux"))]
+    return Err("Linux sealed descriptor execution is unavailable".into());
+    #[cfg(target_os = "linux")]
+    {
     let argv: Vec<CString> = vec![CString::new(binary).unwrap(), CString::new(guest).unwrap()];
     let env: Vec<CString> = clean_compiler_env().into_iter()
         .map(|(k, v)| CString::new(format!("{k}={v}")).unwrap()).collect();
@@ -159,8 +165,10 @@ pub fn exec_staged_compiler(fd: i32, binary: &str, guest: &str) -> Result<(), St
     argv_ptrs.push(std::ptr::null());
     let mut env_ptrs: Vec<*const std::os::raw::c_char> = env.iter().map(|s| s.as_ptr()).collect();
     env_ptrs.push(std::ptr::null());
-    let rc = unsafe { execve(fd, argv_ptrs.as_ptr(), env_ptrs.as_ptr()) };
+    let empty = CString::new("").unwrap();
+    let rc = unsafe { execveat(fd, empty.as_ptr(), argv_ptrs.as_ptr(), env_ptrs.as_ptr(), 0x1000 /*AT_EMPTY_PATH*/) };
     if rc != 0 { Err("execve on sealed descriptor failed".into()) } else { unreachable!() }
+    }
 }
 
 fn main() -> ExitCode {
