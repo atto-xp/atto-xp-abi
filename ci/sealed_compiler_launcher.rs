@@ -111,7 +111,7 @@ pub fn stage_compiler(binary: &str, digest: &str, commit: &str, tree: &str, pin_
                 hasher.update(&buf[..n]);
                 let mut offset = 0;
                 while offset < n {
-                    let written = unsafe { write(sealed, buf[offset..n].as_ptr(), n - offset) };
+                    let written = unsafe { write(sealed, buf[offset..n].as_ptr() as *const std::ffi::c_void, n - offset) };
                     if written <= 0 { return Err("staged compiler short write".into()); }
                     offset += written as usize;
                 }
