@@ -44,9 +44,7 @@ struct HeaderSpec {
 const SPECS: &[HeaderSpec] = &[
     HeaderSpec {
         file: "attoxp_counter_engine_v1.h",
-        // Known exception, tracked as an issue: the engine header is the one
-        // header with no extern "C" and no version macros.
-        extern_c: false,
+        extern_c: true,
         version_macros: &[],
     },
     HeaderSpec {
@@ -61,10 +59,8 @@ const SPECS: &[HeaderSpec] = &[
     },
     HeaderSpec {
         file: "attoxp_wire_v1.h",
-        // Known exception, tracked as an issue: the wire header has extern "C"
-        // but no version macros of its own.
         extern_c: true,
-        version_macros: &[],
+        version_macros: &["ATTOXP_WIRE_MAJOR", "ATTOXP_WIRE_MINOR"],
     },
 ];
 

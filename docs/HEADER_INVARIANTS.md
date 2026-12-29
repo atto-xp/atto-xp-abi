@@ -26,10 +26,9 @@ textually, so a macro inside a comment could in principle satisfy them.
    and a spec entry whose file is missing fails. Adding a public header is
    therefore an explicit, reviewed decision.
 5. **`extern "C"` matches the spec in both directions.** A header that gains
-   or loses `extern "C"` fails until the spec is updated. Known exceptions
-   recorded in the spec table:
-   - `attoxp_counter_engine_v1.h` — no `extern "C"` (tracked as an issue).
-   - `attoxp_wire_v1.h` — has `extern "C"` but no version macros of its own.
+   or loses `extern "C"` fails until the spec is updated. Every header in
+   `include/` carries an `extern "C"` block, so C++ translation units link
+   against the C definitions without name-mangling divergence.
 6. **Text hygiene.** Valid UTF-8, no BOM, no CRLF, no tabs, no trailing
    whitespace, exactly one final newline, non-empty.
 
@@ -37,10 +36,10 @@ textually, so a macro inside a comment could in principle satisfy them.
 
 | Header | `extern "C"` | Required version macros |
 | --- | --- | --- |
-| `attoxp_counter_engine_v1.h` | no | — |
+| `attoxp_counter_engine_v1.h` | yes | — |
 | `attoxp_guest_abi_v1.h` | yes | `AXP_GUEST_ABI_MAJOR`, `AXP_GUEST_ABI_MINOR` |
 | `attoxp_ui_abi_v1.h` | yes | `ATTOXP_UI_MAJOR`, `ATTOXP_UI_MINOR` |
-| `attoxp_wire_v1.h` | yes | — |
+| `attoxp_wire_v1.h` | yes | `ATTOXP_WIRE_MAJOR`, `ATTOXP_WIRE_MINOR` |
 
 ## Running it
 
