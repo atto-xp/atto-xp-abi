@@ -3,6 +3,9 @@
 #include "attoxp_ui_abi_v1.h"
 #include <pthread.h>
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* Native, linked, bounded HEADLESS counter backend. Not UIKit/Android Views.
  * Host-only trusted actor context: never deserialize from guest data. */
@@ -52,4 +55,7 @@ axp_ui_result axp_host_close_v1(axp_host_engine_v1 *host,
                                 const axp_host_actor_v1 *actor,
                                 axp_ui_handle_v1 token);
 axp_ui_result axp_host_destroy_v1(axp_host_engine_v1 *host);
+#ifdef __cplusplus
+}
+#endif
 #endif
