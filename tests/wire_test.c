@@ -53,33 +53,99 @@ static void test_valid_tree_and_round_trip(void) {
 
 static void test_switch_and_slider(void) {
   /* SWITCH and SLIDER are additive interactive kinds: they carry text and an
-   * action like BUTTON, and SET_TEXT/SET_ACTION apply to them the same way. */
+   * action like BUTTON, and SET_TEXT/SET_ACTION apply to them. */
   axp_wire_tree before, after;
   axp_wire_tree_init(&before);
   axp_wire_writer w;
   axp_wire_writer_init(&w, buf, sizeof buf);
   axp_wire_write_create(&w, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
   axp_wire_write_create(&w, AXP_NODE_SWITCH, 2, 1, 11, T("0"), 1);
-  axp_wire_write_create(&w, AXP_NODE_SLIDER, 3, 1, 12, T("42"), 2);
+  axp_wire_write_create(&w, AXP_NODE_SLIDER, 3, 1, 12, T("42 0 100"), 8);
   assert(!w.overflowed && w.op_count == 3);
   assert(axp_wire_validate(&before, buf, w.size, w.op_count, &after) == AXP_UI_OK);
   assert(after.live_count == 3);
   assert(after.nodes[2].kind == AXP_NODE_SWITCH && after.nodes[2].action == 11);
   assert(after.nodes[3].kind == AXP_NODE_SLIDER && after.nodes[3].action == 12);
+  assert(after.nodes[3].slider.value == 42 && after.nodes[3].slider.min == 0 &&
+         after.nodes[3].slider.max == 100);
 
-  /* Text and action updates apply to the new kinds exactly as to BUTTON. */
+  /* Text and action updates apply to both. */
   axp_wire_writer_init(&w, buf, sizeof buf);
   axp_wire_write_set_text(&w, 2, T("1"), 1);
-  axp_wire_write_set_action(&w, 3, -5);
+  axp_wire_write_set_action(&w, 3, 500);
+  axp_wire_write_set_text(&w, 3, T("-7 -10 10"), 9);
   axp_wire_tree next;
   assert(axp_wire_validate(&after, buf, w.size, w.op_count, &next) == AXP_UI_OK);
-  assert(next.live_count == 3 && next.nodes[3].action == -5);
+  assert(next.live_count == 3 && next.nodes[3].action == 500);
+  assert(next.nodes[3].slider.value == -7 && next.nodes[3].slider.min == -10 &&
+         next.nodes[3].slider.max == 10);
 
-  /* Text is optional for the new kinds, like every other kind. */
+}
+
+static int parses(const char *text, int64_t value, int64_t min, int64_t max) {
+  axp_wire_slider s = {-1, -1, -1};
+  return axp_wire_parse_slider(T(text), strlen(text), &s) && s.value == value &&
+         s.min == min && s.max == max;
+}
+static void test_slider_text(void) {
+  assert(parses("42 0 100", 42, 0, 100));
+  assert(parses("0 0 1", 0, 0, 1));
+  assert(parses("-5 -10 -1", -5, -10, -1));
+  assert(parses("0 -500000 500000", 0, -500000, 500000)); /* exactly the limit */
+  assert(parses("9223372036854775807 9223372036854775806 9223372036854775807",
+                INT64_MAX, INT64_MAX - 1, INT64_MAX));
+  assert(parses("-9223372036854775808 -9223372036854775808 -9223372036854775807",
+                INT64_MIN, INT64_MIN, INT64_MIN + 1));
+  static const char *const bad[] = {
+      "", " ", "42", "42 0", "42 0 ", "42 0 100 ", " 42 0 100", "42  0 100",
+      "42 0 100 7", "42\t0 100", "42,0,100", "+42 0 100", "042 0 100", "-0 -1 1",
+      "00 0 1", "- 0 1", "4x 0 100", "1.5 0 2", "0 0 0", "5 10 0", "-1 0 100",
+      "101 0 100", "0 0 1000001", "0 -500001 500000",
+      "0 -9223372036854775808 9223372036854775807", "9223372036854775808 0 1",
+      "-9223372036854775809 -1 0", "0 0 18446744073709551617"};
+  axp_wire_slider s = {7, 8, 9};
+  for (size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i)
+    assert(!axp_wire_parse_slider(T(bad[i]), strlen(bad[i]), &s));
+  assert(s.value == 7 && s.min == 8 && s.max == 9); /* untouched on failure */
+  assert(!axp_wire_parse_slider(NULL, 0, &s));
+  assert(!axp_wire_parse_slider(T("0 0 1"), 5, NULL));
+}
+
+static axp_ui_result slider_with(int64_t action, const char *text) {
+  axp_wire_tree before, after;
+  axp_wire_tree_init(&before);
+  axp_wire_writer w;
   axp_wire_writer_init(&w, buf, sizeof buf);
   axp_wire_write_create(&w, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
-  axp_wire_write_create(&w, AXP_NODE_SLIDER, 2, 1, 0, NULL, 0);
-  assert(axp_wire_validate(&before, buf, w.size, w.op_count, &after) == AXP_UI_OK);
+  axp_wire_write_create(&w, AXP_NODE_SLIDER, 2, 1, action, T(text), (uint32_t)strlen(text));
+  return axp_wire_validate(&before, buf, w.size, w.op_count, &after);
+}
+static void test_slider_actions(void) {
+  assert(slider_with(0, "42 0 100") == AXP_UI_OK); /* read-only */
+  assert(slider_with(1, "42 0 100") == AXP_UI_OK);
+  assert(slider_with(INT64_MAX - 100, "42 0 100") == AXP_UI_OK);
+  assert(slider_with(INT64_MAX - 99, "42 0 100") == AXP_UI_BAD_ARGUMENT);
+  assert(slider_with(-1, "42 0 100") == AXP_UI_BAD_ARGUMENT);
+  assert(slider_with(1, "") == AXP_UI_BAD_ARGUMENT);
+  assert(slider_with(1, "42") == AXP_UI_BAD_ARGUMENT);
+
+  /* A wider range can overflow an action that was fine. Changing both in one
+   * batch is allowed, because the block is checked on the finished tree. */
+  axp_wire_tree before, live, after;
+  axp_wire_tree_init(&before);
+  axp_wire_writer w;
+  axp_wire_writer_init(&w, buf, sizeof buf);
+  axp_wire_write_create(&w, AXP_NODE_COLUMN, 1, 0, 0, NULL, 0);
+  axp_wire_write_create(&w, AXP_NODE_SLIDER, 2, 1, INT64_MAX - 1, T("0 0 1"), 5);
+  assert(axp_wire_validate(&before, buf, w.size, w.op_count, &live) == AXP_UI_OK);
+  axp_wire_writer_init(&w, buf, sizeof buf);
+  axp_wire_write_set_text(&w, 2, T("0 0 2"), 5);
+  assert(axp_wire_validate(&live, buf, w.size, w.op_count, &after) == AXP_UI_BAD_ARGUMENT);
+  axp_wire_write_set_action(&w, 2, 1);
+  assert(axp_wire_validate(&live, buf, w.size, w.op_count, &after) == AXP_UI_OK);
+  axp_wire_writer_init(&w, buf, sizeof buf);
+  axp_wire_write_set_text(&w, 2, T("2"), 1);
+  assert(axp_wire_validate(&live, buf, w.size, w.op_count, &after) == AXP_UI_BAD_ARGUMENT);
 }
 
 /* Each builder produces a batch that must be rejected as a whole. */
@@ -184,7 +250,7 @@ static void test_mutation_fuzz(void) {
   axp_wire_write_create(&w, AXP_NODE_TEXT, 2, 1, 0, T("Count: 42"), 9);
   axp_wire_write_create(&w, AXP_NODE_BUTTON, 3, 1, 1, T("+"), 1);
   axp_wire_write_create(&w, AXP_NODE_SWITCH, 4, 1, 2, T("0"), 1);
-  axp_wire_write_create(&w, AXP_NODE_SLIDER, 5, 1, 3, T("10"), 2);
+  axp_wire_write_create(&w, AXP_NODE_SLIDER, 5, 1, 3, T("10 0 20"), 7);
   axp_wire_write_set_text(&w, 2, T("Count: 43"), 9);
   axp_wire_write_set_action(&w, 3, 2);
   axp_wire_write_remove(&w, 3);
@@ -208,6 +274,11 @@ static void test_mutation_fuzz(void) {
         const uint32_t parent = after.nodes[i].parent;
         assert(parent <= AXP_UI_MAX_NODES);
         if (parent) assert(after.nodes[parent].live);
+        const axp_wire_slider *s = &after.nodes[i].slider;
+        if (after.nodes[i].kind == AXP_NODE_SLIDER)
+          assert(s->min < s->max && s->min <= s->value && s->value <= s->max);
+        else
+          assert(s->value == 0 && s->min == 0 && s->max == 0);
       }
       assert(live == after.live_count && after.nodes[1].live);
     }
@@ -219,6 +290,8 @@ int main(void) {
   test_utf8();
   test_valid_tree_and_round_trip();
   test_switch_and_slider();
+  test_slider_text();
+  test_slider_actions();
   test_rejections();
   test_counts_and_quota();
   test_mutation_fuzz();
