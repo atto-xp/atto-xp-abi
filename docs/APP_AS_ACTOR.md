@@ -84,7 +84,7 @@ state it shows today.
 
 | Where | Change |
 | --- | --- |
-| Language and compilers | Lists in actor state may hold `String`. The spec doesn't cover this yet, so it needs a spec proposal. LLVM first, then the other compilers. |
+| Language and compilers | Lists in actor state may hold `String`. The spec doesn't cover this yet, so it needs a spec proposal. LLVM and Cranelift first, which share a runtime, then the other compilers. |
 | atto-source.llvm runtime | Start, send and stop functions for use inside another app. They must not change the app's signal handling or end its process. SQLite only when a program uses it. |
 | atto-source.llvm runtime, Android | Replace five system calls or constants that Android doesn't have, in two files. |
 | atto-xp-abi, atto-xp-runtime | A second app interface beside the current one: events in, a list of nodes out. |
@@ -92,6 +92,12 @@ state it shows today.
 | Platform repositories | Link the actor runtime. |
 
 Existing apps keep working on the current interface.
+
+**Text in state lists.** The current rule isn't a language decision: the session that
+wrote it says the support is just missing. The actor has to own the text of each
+row, undo it when an event fails, and free it when a row is replaced or removed.
+Otherwise a to-do list that runs for days keeps growing. That session is willing to
+build it, after atto-source.llvm #2907, which changes the same code.
 
 ## What was tried
 
