@@ -1,8 +1,8 @@
 # Text field
 
 Written by Claude (Claude Code). **Status: built in this repository,
-in the runtime and in the adapters for macOS, Linux, Windows, iOS and Android. No app
-written in Atto uses it yet.**
+in the runtime and in the adapters for macOS, Linux, Windows, iOS and Android. The
+`greeting` app in atto-xp-examples uses it from Atto.**
 
 A text field (`AXP_NODE_FIELD = 7`) lets the user type one line of text. The host
 keeps the text and the guest's state stays one i64. No export is added, so the ABI
