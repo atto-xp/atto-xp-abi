@@ -1,8 +1,8 @@
 # Text field
 
-Written by Claude (Claude Code). **Status: this repository has
-the node kind, the parser and the validation. The runtime and the platform adapters
-are not built yet.**
+Written by Claude (Claude Code). **Status: built in this repository,
+in the runtime and in the adapters for macOS, Linux, Windows, iOS and Android. No app
+written in Atto uses it yet.**
 
 A text field (`AXP_NODE_FIELD = 7`) lets the user type one line of text. The host
 keeps the text and the guest's state stays one i64. No export is added, so the ABI
@@ -104,6 +104,8 @@ the same revision. An app can use at most 16 different fields
 - If the queue is full, the adapter keeps the text on screen and sends it again
   after the next commit.
 - An edit that doesn't change the text does nothing.
+- `axp_app_field(app, token)` returns a number that names the field and stays the same
+  when its node is rebuilt.
 
 ## Adapter rules
 
@@ -115,6 +117,10 @@ the same revision. An app can use at most 16 different fields
 - Replace the text only when the revision changes, and don't report that change.
 - Turn pasted line breaks into spaces. Cut text that is too long at a whole
   character, but not while the user is composing.
+- Adding or removing a node before the field rebuilds it. If one commit removes the
+  focused field and creates it again, keep the same native control, so that the focus,
+  the cursor, the keyboard and an unfinished word stay. `axp_app_field` tells whether
+  it is the same field.
 - On iOS and Android, keep the focused field visible above the keyboard.
 - Never write field text to a log.
 
@@ -132,9 +138,6 @@ the same revision. An app can use at most 16 different fields
   should be a separate node kind.
 - **No lists of typed text.** A to-do app needs more state than one i64. Text
   fields don't solve that.
-- **Keep nodes before a field stable.** Adding or removing one rebuilds the field.
-  The text survives, but focus and the keyboard don't. Put an error message after
-  the field, or keep an empty text node before it.
 - One line only. No selection, keyboard type or autofill hints.
 
 ## Alternatives
@@ -155,7 +158,11 @@ compiled with two existing `oreslang-llvmc` builds and run against a C model of 
 rules above under the address and undefined-behaviour sanitizers. Typing, Japanese
 text, emptying the field, clearing twice in a row and a 256-byte text all worked.
 The `extern` alternative was refused by both compilers. The model has no queue,
-threads or real text fields, so those rules are untested.
+threads or real text fields.
+
+The runtime tests cover the queue and threads. A shared smoke test types into the real
+control on each platform, and gives the same trace on all five. No real Japanese or
+Chinese input method has been tried yet.
 
 ## Order of work
 
