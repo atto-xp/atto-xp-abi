@@ -1,7 +1,8 @@
 # Apps as Atto processes
 
-Written by Claude (Claude Code). **Status: proposal. Nothing here is built yet,
-except the trials under [What was tried](#what-was-tried).**
+Written by Claude (Claude Code). **Status: design decided, see
+[Decisions](#decisions). Nothing here is built yet, except the trials under
+[What was tried](#what-was-tried).**
 
 Today an app's whole state is one integer, and it gives its text to the host one
 byte at a time. That is enough for a counter, but not for a to-do list. This
@@ -208,22 +209,19 @@ inside a real app.
 Steps 1 and 2 don't depend on each other. Each step is its own pull request, with
 tests.
 
-## Decided
+## Decisions
 
-On 2027-01-01 the owner decided that an app is an Atto process and can have several
-actors. It can also have several screens or views, each with its own actor. The name
-**screen-actor** is the owner's too.
+The owner decided these on 2027-01-01:
 
-## Still to decide
-
-1. **Does Windows come last?** Recommended: yes. Until then the to-do app runs on
-   the other four platforms, and the current apps keep running on all five. The
-   alternative is a second, smaller actor runtime just for AttoXP, which could
-   slowly start to behave differently from the real one.
-2. **How does an app know which button was pressed?** Recommended: by a name and a
-   row number, as in the example. It works with today's compiler, but a misspelled
-   name is only noticed when the app runs. Typed messages for each button can come
-   later.
-3. **Who moves between screens?** Recommended: the app opens and closes screens, and
-   the platform shows them in its usual way, such as a stack with a back button on a
-   phone and windows on a desktop. Views side by side can come after that.
+1. **An app is an Atto process.** It can have several actors, and several screens or
+   views, each with its own **screen-actor**.
+2. **Windows comes last.** Until then the to-do app runs on the other four platforms,
+   and the current apps keep running on all five. The alternative was a second,
+   smaller actor runtime just for AttoXP, which could slowly start to behave
+   differently from the real one.
+3. **An app knows which button was pressed by a name and a row number at first**, as
+   in the example. It works with today's compiler, but a misspelled name is only
+   noticed when the app runs. Typed messages for each button can come later.
+4. **The app opens and closes screens, and the platform decides how to show them**,
+   such as a stack with a back button on a phone and windows on a desktop. Views side
+   by side can come after that.
