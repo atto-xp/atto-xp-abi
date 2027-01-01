@@ -15,6 +15,10 @@ define module abi_preflight as
       !valid_shape(65537,1,1,true,true) &&
       !valid_shape(1,257,1,true,true) &&
       !valid_shape(1,1,0,true,true) &&
-      !valid_shape(1,1,1,false,true);
+      !valid_shape(1,1,1,false,true) &&
+      !valid_version(2,0) &&
+      !valid_shape(0,1,1,true,true) &&
+      !valid_shape(1,0,1,true,true) &&
+      !valid_shape(1,1,1,true,false);
   }
 end
