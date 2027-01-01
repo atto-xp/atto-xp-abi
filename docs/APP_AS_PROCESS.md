@@ -1,17 +1,36 @@
-# Apps as Atto actors
+# Apps as Atto processes
 
 Written by Claude (Claude Code). **Status: proposal. Nothing here is built yet,
 except the trials under [What was tried](#what-was-tried).**
 
 Today an app's whole state is one integer, and it gives its text to the host one
 byte at a time. That is enough for a counter, but not for a to-do list. This
-proposal lets an app be an ordinary Atto actor, with text, several state fields and
-lists.
+proposal makes an app an ordinary Atto process. It has a `main` and as many actors
+as it needs, with text, several state fields and lists.
+
+## Screens and actors
+
+An app can have several screens or views. Each one has a **screen-actor**: the actor
+that gets its button presses and typing, and says what it shows.
+
+```
+To-do app (one Atto process)
+├── main             starts the actors
+├── TodoScreen       screen-actor of the to-do list
+├── SettingsScreen   screen-actor of the settings
+└── Importer         adds items from elsewhere; has no screen
+```
+
+- Any other actor can change a screen by sending its screen-actor a message. Only
+  the screen-actor draws, so two actors can't overwrite each other's updates.
+- Screens have separate state. One slow screen-actor doesn't hold up the others.
+- The app decides how to divide itself: a part of a screen can be a view with a
+  screen-actor of its own.
 
 ## What an app looks like
 
-This is the main part of a to-do list. `Event`, `Node` and `show` come from a small
-Atto library, here called `atto.xp`.
+This is the main part of a to-do app. `Event`, `Node`, `show` and `open_screen` come
+from a small Atto library, here called `atto.xp`.
 
 ```
 define inverted class Item as
@@ -20,22 +39,34 @@ define inverted class Item as
   pub constructor(String title) { self.title = title; self.ticked = false; }
 end
 
-define actor Todo as
+define class Loaded as
+  pub val String title;
+end
+
+// The screen-actor of the to-do list.
+define actor TodoScreen receives Event | Loaded as
   state {
     let String draft = "";
     let InvertedArray<Item> items = new InvertedArray<Item>();
   }
 
-  receive(ActorMail<Event> mail): void using state.read, state.write {
+  init(): void { open_screen("To-do"); }
+
+  receive(ActorMail<Event | Loaded> mail): void using state.read, state.write {
     self.handle_state(critical-write |s| -> {
       do match mail.value over
-        on Typed { name, text } -> { set s.draft <- text; }
-        on Pressed { name, row } -> {
-          if name == "add" do s.items.push(new Item(s.draft)); set s.draft <- ""; fi
-          if name == "done" do set s.items[row].ticked <- !s.items[row].ticked; fi
+        on is Loaded as val loaded -> { s.items.push(new Item(loaded.title)); }
+        on is Event as val event -> {
+          do match event over
+            on Typed { name, text } -> { set s.draft <- text; }
+            on Pressed { name, row } -> {
+              if name == "add" do s.items.push(new Item(s.draft)); set s.draft <- ""; fi
+              if name == "done" do set s.items[row].ticked <- !s.items[row].ticked; fi
+            }
+            on Entered { name } -> { }
+            on Started -> { }
+          end
         }
-        on Entered { name } -> { }
-        on Started -> { }
       end
     });
 
@@ -54,18 +85,54 @@ define actor Todo as
     show(nodes);
   }
 end
+
+define actor SettingsScreen receives Event as
+  init(): void { open_screen("Settings"); }
+
+  receive(ActorMail<Event> mail): void {
+    val Array<Node> nodes = new Array<Node>();
+    nodes.add(Node.Button { name: "clear", row: 0, label: "Clear the list" });
+    show(nodes);
+  }
+end
+
+// Has no screen. It changes the list by messaging the screen-actor.
+define actor Importer as
+  val ActorRef<TodoScreen> list;
+  init(ActorRef<TodoScreen> list): void using state.write {
+    self.handle_state(critical-write |s| -> { set s.list <- list; });
+  }
+  receive(ActorMail<String> mail): void using state.read {
+    val String title = mail.value;
+    val list = self.handle_state(critical-read |s| -> { return s.list; });
+    list.send(new Loaded(title));
+  }
+end
+
+pub susp fnc main(): int {
+  val list = await spawn TodoScreen() under workers;
+  val settings = await spawn SettingsScreen() under workers;
+  val importer = await spawn Importer(list) under workers;
+  return 0;
+}
 ```
 
 The current compiler refuses one thing in it: a list in actor state can't hold
-text. With `int title`, the same code compiles and runs.
+text. With numbers in place of the text, and stand-ins for the library, it passes the
+compiler's checks.
 
 ## How it works
 
-1. The platform app starts the Atto library. The actor runs on a background thread,
-   and the platform keeps its main thread.
-2. The user presses a button or types. The host sends the actor an `Event`.
-3. The actor changes its state and calls `show` with the whole screen as a list.
-4. The host checks that list, compares it with the screen and changes only what
+1. The platform app starts the Atto process, which runs `main`. The process keeps
+   running after `main` returns, until the platform closes it. The actors run on
+   background threads, and the platform keeps its main thread.
+2. A screen-actor calls `open_screen` when it starts. `main` can start it, and so can
+   any other actor later on.
+3. The user presses a button or types. The host sends an `Event` to the screen-actor
+   of that screen.
+4. The screen-actor changes its state and calls `show` with its whole screen as a
+   list. The host knows which actor called, so an actor can only draw its own screen.
+5. The host checks that list, compares it with the screen and changes only what
    differs.
 
 The platform adapters keep their interface: they still create, change and remove
@@ -77,8 +144,8 @@ may arrive when the field already says "ab". Each `show` therefore says which ev
 it answers, and the host ignores a field's text if the user has typed since. The
 host still never rewrites an unfinished Japanese or Chinese word.
 
-**Failures.** If the app fails while handling an event, the host shows the error
-state it shows today.
+**Failures.** If a screen-actor fails while handling an event, the host shows the
+error state it shows today, on that screen.
 
 ## What has to change
 
@@ -87,7 +154,7 @@ state it shows today.
 | Language and compilers | Lists in actor state may hold `String`. The spec doesn't cover this yet, so it needs a spec proposal. LLVM and Cranelift first, which share a runtime, then the other compilers. |
 | atto-source.llvm runtime | Start, send and stop functions for use inside another app. They must not change the app's signal handling or end its process. SQLite only when a program uses it. |
 | atto-source.llvm runtime, Android | Replace five system calls or constants that Android doesn't have, in two files. |
-| atto-xp-abi, atto-xp-runtime | A second app interface beside the current one: events in, a list of nodes out. |
+| atto-xp-abi, atto-xp-runtime | A second app interface beside the current one: open a screen, send events to its screen-actor, get its list of nodes. |
 | atto-xp-examples | The `atto.xp` library and the to-do app, with its tests. |
 | Platform repositories | Link the actor runtime. |
 
@@ -108,12 +175,14 @@ With atto-source.llvm `1588750360c8`, on 2027-01-01:
 | Actor with text, a list of ticks and typed events, on macOS | Runs, 780 KB program |
 | The same program in the iPhone simulator (iOS 26.5) | Runs, 690 KB, no runtime changes |
 | 20,000 events, each rebuilding a 41-node screen, on macOS | About 26 µs of processor time each, memory flat at 6.8 MB |
-| The example above with `int title`, on macOS | Runs |
+| An earlier version of the example, with one actor and `int title`, on macOS | Runs |
+| The example above, with numbers for text and stand-ins for the library | Passes the compiler's checks; not run |
 | Runtime files for Android | 19 of 22 compile. Two need the changes above, and one needs SQLite. |
 | Compiler output | Accepted by Apple's clang 21 and the Android NDK's clang 19 |
 | Ordinary objects in a long-running `main` instead of an actor | Failed somewhere between 500 and 20,000 rounds |
 
-Not tried: running on Android, on a physical phone, or inside a real app.
+Not tried: several screens in one app, running on Android, on a physical phone, or
+inside a real app.
 
 ## Limits
 
@@ -139,15 +208,22 @@ Not tried: running on Android, on a physical phone, or inside a real app.
 Steps 1 and 2 don't depend on each other. Each step is its own pull request, with
 tests.
 
-## Decisions
+## Decided
 
-1. **Is an app one Atto actor?** Recommended: yes. It matches the plan of
-   2026-12-31 for phones, and the trial without an actor failed.
-2. **Does Windows come last?** Recommended: yes. Until then the to-do app runs on
+On 2027-01-01 the owner decided that an app is an Atto process and can have several
+actors. It can also have several screens or views, each with its own actor. The name
+**screen-actor** is the owner's too.
+
+## Still to decide
+
+1. **Does Windows come last?** Recommended: yes. Until then the to-do app runs on
    the other four platforms, and the current apps keep running on all five. The
    alternative is a second, smaller actor runtime just for AttoXP, which could
    slowly start to behave differently from the real one.
-3. **How does an app know which button was pressed?** Recommended: by a name and a
+2. **How does an app know which button was pressed?** Recommended: by a name and a
    row number, as in the example. It works with today's compiler, but a misspelled
    name is only noticed when the app runs. Typed messages for each button can come
    later.
+3. **Who moves between screens?** Recommended: the app opens and closes screens, and
+   the platform shows them in its usual way, such as a stack with a back button on a
+   phone and windows on a desktop. Views side by side can come after that.
