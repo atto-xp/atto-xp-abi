@@ -1,6 +1,8 @@
-# Text field (proposal)
+# Text field
 
-Written by Claude (Claude Code). **Status: proposed. Nothing here is implemented.**
+Written by Claude (Claude Code). **Status: this repository has
+the node kind, the parser and the validation. The runtime and the platform adapters
+are not built yet.**
 
 A text field (`AXP_NODE_FIELD = 7`) lets the user type one line of text. The host
 keeps the text and the guest's state stays one i64. No export is added, so the ABI
@@ -39,11 +41,15 @@ Label and contents are valid UTF-8 with no control characters or line separators
 Contents are at most 256 bytes (`AXP_UI_MAX_FIELD_BYTES`). The usual 512-byte limit
 covers the whole node text. The host refuses a view that breaks these rules.
 
+C hosts use `axp_wire_parse_field` for the node text and `axp_wire_valid_line` for
+text the user typed.
+
 ## Actions
 
 The field's action `A` is the first of a block of 259. It must be at least 1, and
 the block must fit in an i64. It also identifies the field: the host refuses a view
-where two fields' blocks overlap.
+where two fields' blocks overlap. Other nodes may use a field's actions, so a Send
+button can have the action `A + 258` and do the same as Enter.
 
 When the text changes, the host sends the whole new text, then renders once:
 
@@ -58,6 +64,7 @@ A guest folds the bytes into its state, for example to count them, read a number
 or check for an `@`. A guest that only shows the text returns `state` unchanged.
 
 Changing a field's action makes it a different field, so the host rebuilds the node.
+On the wire, `SET_ACTION` on a field is refused.
 
 ## Showing the text
 
