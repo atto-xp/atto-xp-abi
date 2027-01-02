@@ -117,7 +117,7 @@ end
 
 // Has no screen. It changes the list by messaging the screen-actor.
 define actor Importer as
-  val ActorRef<TodoScreen> list;
+  state { val ActorRef<TodoScreen> list; }
   init(ActorRef<TodoScreen> list): void using state.write {
     self.handle_state(critical-write |s| -> { set s.list <- list; });
   }
