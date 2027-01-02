@@ -24,6 +24,11 @@ define module abi_v1 as
       !bounded_batch(65537, 256) && !bounded_batch(1, 257) &&
       matches_generation(7, 7, true) &&
       !matches_generation(7, 6, true) &&
-      !matches_generation(7, 7, false);
+      !matches_generation(7, 7, false) &&
+      major_version() == 1 &&
+      minor_version() == 0 &&
+      !bounded_batch(0, 1) &&
+      !bounded_batch(1, 0) &&
+      !matches_generation(0, 0, true);
   }
 end
