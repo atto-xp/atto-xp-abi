@@ -1,12 +1,12 @@
 # Apps as Atto processes
 
-Written by Claude (Claude Code). **Status: design decided, see
-[Decisions](#decisions). Nothing here is built yet, except the trials under
-[What was tried](#what-was-tried).**
+Written by Claude (Claude Code). **Status on 2027-01-02: built for macOS, Linux,
+iPhone and Android, but not tried on a physical phone.** See
+[What is built](#what-is-built) and [Decisions](#decisions).
 
-Today an app's whole state is one integer, and it gives its text to the host one
-byte at a time. That is enough for a counter, but not for a to-do list. This
-proposal makes an app an ordinary Atto process. It has a `main` and as many actors
+In the first app interface, an app's whole state is one integer, and it gives its text
+to the host one byte at a time. That is enough for a counter, but not for a to-do list.
+This design makes an app an ordinary Atto process. It has a `main` and as many actors
 as it needs, with text, several state fields and lists.
 
 ## Screens and actors
@@ -117,7 +117,7 @@ end
 
 // Has no screen. It changes the list by messaging the screen-actor.
 define actor Importer as
-  val ActorRef<TodoScreen> list;
+  state { val ActorRef<TodoScreen> list; }
   init(ActorRef<TodoScreen> list): void using state.write {
     self.handle_state(critical-write |s| -> { set s.list <- list; });
   }
@@ -136,9 +136,9 @@ pub susp fnc main(): int {
 }
 ```
 
-The current compiler refuses one thing in it: a list in actor state can't hold
-text. With numbers in place of the text, and stand-ins for the library, it passes the
-compiler's checks.
+This is a sketch from the design. The real app is `apps/todo/main.atto` in
+atto-xp-examples. Its library differs in details: `show` also takes the event that it
+answers, for example.
 
 ## How it works
 
@@ -168,28 +168,25 @@ host still never rewrites an unfinished Japanese or Chinese word.
 **Failures.** If a screen-actor fails while handling an event, the host shows the
 error state it shows today, on the screens that actor runs. Other actors keep running.
 
-## What has to change
+## What is built
 
-| Where | Change |
+| Part | State on 2027-01-02 |
 | --- | --- |
-| Language and compilers | Lists in actor state may hold `String`. The spec doesn't cover this yet, so it needs a spec proposal. LLVM and Cranelift first, which share a runtime, then the other compilers. |
-| atto-source.llvm runtime | Start, send and stop functions for use inside another app. They must not change the app's signal handling or end its process. SQLite only when a program uses it. |
-| atto-source.llvm runtime, Android | Replace five system calls or constants that Android doesn't have, in two files. |
-| atto-xp-abi, atto-xp-runtime | A second app interface beside the current one: open and close a screen, send events to the actor that opened it, get its list of nodes. |
-| atto-xp-examples | The `atto.xp` library and the to-do app, with its tests. |
-| Platform repositories | Link the actor runtime. |
+| Text in state lists | Merged in LLVM (atto-source.llvm #2980), from Cranelift. The spec doesn't describe it yet. |
+| An Atto process inside an app | Merged: see `docs/APP_HOST_V1.md` in atto-source.llvm. Works on macOS, Linux, iOS and Android. |
+| The second app interface | Merged in atto-xp-runtime (#51, #52) and atto-xp-ui. |
+| To-do app with two screens | Merged in atto-xp-examples (#50, #51, #52). It keeps its list in a file. |
+| macOS and Linux | Merged in atto-xp-desktop (#31, #33). |
+| iPhone | Merged in atto-xp-ios (#36), checked in the Simulator. The version of the to-do app that keeps its list is still a draft, #37. |
+| Android | Merged in atto-xp-android (#37), checked in an emulator. The version of the to-do app that keeps its list is still a draft, #38. |
+| Windows | Not started. |
 
-Existing apps keep working on the current interface.
-
-**Text in state lists.** The current rule isn't a language decision: the session that
-wrote it says the support is just missing. The actor has to own the text of each
-row, undo it when an event fails, and free it when a row is replaced or removed.
-Otherwise a to-do list that runs for days keeps growing. That session is willing to
-build it, after atto-source.llvm #2907, which changes the same code.
+Existing apps keep working on the first interface.
 
 ## What was tried
 
-With atto-source.llvm `1588750360c8`, on 2027-01-01:
+These trials came before the design was built. With atto-source.llvm `1588750360c8`, on
+2027-01-01:
 
 | Trial | Result |
 | --- | --- |
@@ -198,13 +195,12 @@ With atto-source.llvm `1588750360c8`, on 2027-01-01:
 | 20,000 events, each rebuilding a 41-node screen, on macOS | About 26 µs of processor time each, memory flat at 6.8 MB |
 | An earlier version of the example, with one actor and `int title`, on macOS | Runs |
 | The example above, with numbers for text and stand-ins for the library | Passes the compiler's checks; not run |
-| Start an actor, give it a list of 2,000 numbers, destroy it, and repeat, on macOS | 1,000 rounds peak at 17 MB, against 132 MB when the actors are kept. Somewhere between 1,020 and 1,030 rounds the program fails, see [Limits](#limits). |
-| Runtime files for Android | 19 of 22 compile. Two need the changes above, and one needs SQLite. |
+| Start an actor, give it a list of 2,000 numbers, destroy it, and repeat, on macOS | 1,000 rounds peak at 17 MB, against 132 MB when the actors are kept. Somewhere between 1,020 and 1,030 rounds the program failed, which atto-source.llvm #2938 has fixed. |
+| Runtime files for Android | 19 of 22 compiled. The others work since the runtime can run inside an Android app. |
 | Compiler output | Accepted by Apple's clang 21 and the Android NDK's clang 19 |
 | Ordinary objects in a long-running `main` instead of an actor | Failed somewhere between 500 and 20,000 rounds |
 
-Not tried: several screens in one app, closing a screen on the host's side, running on
-Android, on a physical phone, or inside a real app.
+Still not tried: a physical phone.
 
 ## Limits
 
@@ -214,26 +210,19 @@ Android, on a physical phone, or inside a real app.
 - **Size.** An actor has at most 64 MiB, and the first change to a list in an event
   copies that list, 8 bytes per row and changed column. That is fine for thousands
   of rows. Bigger apps should use several actors.
-- **Actors over time.** A process can start about 1,000 actors in its life, because the
-  runtime doesn't reuse the place of a destroyed one. An app that starts a new actor
-  each time a screen opens would reach that after long use. atto-source.llvm #2938, a
-  draft, removes this limit, but not yet for actors started `under workers`, as in the
-  example.
-- **Hot upgrade.** An actor with a list in its state can't change its state layout
-  while running yet. Shipped phone apps don't load new code anyway.
-- **Saving.** State is lost when the app is closed, as today. Saving comes later.
+- **Number of actors.** A process can have 1,024 actors at once. It can start any number
+  one after the other (atto-source.llvm #2938), but an actor started `under workers`, as
+  in the example, keeps its place until the process ends.
+- **Hot upgrade.** A process inside an app can't upgrade its actors while it runs.
+  Shipped phone apps don't load new code anyway.
+- **Saving.** An app saves its own data, in a folder that the host gives it. The runtime
+  doesn't save an actor's state inside an app.
 
-## Steps
+## What is left
 
-1. Spec proposal and compiler: text in state lists.
-2. Runtime: start, send and stop, and the Android changes.
-3. The second app interface, the `atto.xp` library and the to-do app, on macOS and
-   Linux.
-4. iPhone and Android.
-5. Windows.
-
-Steps 1 and 2 don't depend on each other. Each step is its own pull request, with
-tests.
+1. Save the list on iPhone and Android, and try a physical phone.
+2. Describe text in state lists in the spec.
+3. Windows, which needs its own port of the actor runtime.
 
 ## Decisions
 
@@ -242,8 +231,8 @@ The owner decided these on 2027-01-01:
 1. **An app is an Atto process.** It is not an actor. It can have several actors, and
    several screens or views. One actor per screen or view is possible, not required,
    and the app can destroy a screen's actor when that screen probably won't come back.
-2. **Windows comes last.** Until then the to-do app runs on the other four platforms,
-   and the current apps keep running on all five. The alternative was a second,
+2. **Windows comes last.** Until then the to-do app is for the other four
+   platforms, and the older apps keep running on all five. The alternative was a second,
    smaller actor runtime just for AttoXP, which could slowly start to behave
    differently from the real one.
 3. **An app knows which button was pressed by a name and a row number at first**, as
