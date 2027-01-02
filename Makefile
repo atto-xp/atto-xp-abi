@@ -25,7 +25,7 @@ demo: lib
 	.build/native_counter_test
 llvm-bridge: lib
 	clang -Werror -Wno-override-module -x ir tests/llvm_counter_entry.ll -x none .build/libattoxp_counter.a -pthread -o .build/llvm_counter_entry
-	@python3 -c 'import subprocess,sys; p=subprocess.run([".build/llvm_counter_entry"],stdout=subprocess.PIPE,stderr=subprocess.PIPE); sys.exit(0 if p.returncode==42 and p.stdout==b"" and p.stderr==b"" else 1)' && printf 'LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42\n'
+	@test "$$(.build/llvm_counter_entry 2>&1; echo "exit $$?")" = "exit 42" && printf 'LLVM_IR_TO_NATIVE_ABI_COUNTER_PASS=42\n'
 # Exercise real LLVM IR emission AND codegen of the same production C engine.
 # This verifies backend native codegen, not AttoLang source compiler admission.
 llvm-ir-roundtrip:
@@ -45,9 +45,9 @@ clean:
 
 guest-bridge-stubs: lib
 	$(CC) $(CFLAGS) -pthread native/guest_scalar_bridge.c tests/guest_stub_42.c .build/libattoxp_counter.a -o .build/guest_scalar_42
-	@python3 -c 'import subprocess,sys; p=subprocess.run([".build/guest_scalar_42"],stdout=subprocess.PIPE,stderr=subprocess.PIPE); sys.exit(0 if p.returncode==42 and p.stdout==b"" and p.stderr==b"" else 1)' && echo 'C_STUB_TO_NATIVE_ABI_42_PASS (NOT ATTO GUEST)'
+	@test "$$(.build/guest_scalar_42 2>&1; echo "exit $$?")" = "exit 42" && echo 'C_STUB_TO_NATIVE_ABI_42_PASS (NOT ATTO GUEST)'
 	$(CC) $(CFLAGS) -pthread native/guest_scalar_bridge.c tests/guest_stub_41.c .build/libattoxp_counter.a -o .build/guest_scalar_41
-	@python3 -c 'import subprocess,sys; p=subprocess.run([".build/guest_scalar_41"],stdout=subprocess.PIPE,stderr=subprocess.PIPE); sys.exit(0 if p.returncode==126 and p.stdout==b"" and p.stderr==b"" else 1)' && echo 'INVALID_SCALAR_BRIDGE_REJECT_PASS'
+	@test "$$(.build/guest_scalar_41 2>&1; echo "exit $$?")" = "exit 126" && echo 'INVALID_SCALAR_BRIDGE_REJECT_PASS'
 
 official-atto-guest: lib
 	bash scripts/verify_official_atto_guest_abi.sh
@@ -56,7 +56,7 @@ official-atto-guest: lib
 bridge-host:
 	mkdir -p .build
 	$(CC) $(CFLAGS) -UNDEBUG -pthread native/counter_engine.c native/atto_guest_value_bridge.c tests/atto_guest_host_stub.c -o .build/atto_guest_host_stub
-	@python3 -c 'import subprocess,sys; p=subprocess.run([".build/atto_guest_host_stub"],stdout=subprocess.PIPE,stderr=subprocess.PIPE); sys.exit(0 if p.returncode==42 and p.stdout==b"" and p.stderr==b"" else 1)' && echo 'ATTOXP_HOST_SCALAR_ABI_BRIDGE=PASS'
+	@test "$$(.build/atto_guest_host_stub 2>&1; echo "exit $$?")" = "exit 42" && echo 'ATTOXP_HOST_SCALAR_ABI_BRIDGE=PASS'
 
 guest-bridge:
 	bash ci/atto_guest_bridge.sh
