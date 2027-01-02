@@ -11,7 +11,7 @@ as it needs, with text, several state fields and lists.
 
 ## Screens and actors
 
-An app is a process, never an actor. The developer decides how many actors it has and
+An app is a whole atto process, never just a single actor. The developer decides how many actors it has and
 what each one does. An actor that runs a screen gets its button presses and typing, and
 says what it shows. This document calls it a **screen-actor**.
 
