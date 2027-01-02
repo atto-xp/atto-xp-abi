@@ -1,8 +1,8 @@
 # Apps as Atto processes
 
-Written by Claude (Claude Code). **Status on 2027-01-02: built for macOS and Linux.
-iPhone and Android are not merged yet.** See [What is built](#what-is-built) and
-[Decisions](#decisions).
+Written by Claude (Claude Code). **Status on 2027-01-02: built for macOS, Linux,
+iPhone and Android, but not tried on a physical phone.** See
+[What is built](#what-is-built) and [Decisions](#decisions).
 
 In the first app interface, an app's whole state is one integer, and it gives its text
 to the host one byte at a time. That is enough for a counter, but not for a to-do list.
@@ -177,8 +177,8 @@ error state it shows today, on the screens that actor runs. Other actors keep ru
 | The second app interface | Merged in atto-xp-runtime (#51, #52) and atto-xp-ui. |
 | To-do app with two screens | Merged in atto-xp-examples (#50, #51, #52). It keeps its list in a file. |
 | macOS and Linux | Merged in atto-xp-desktop (#31, #33). |
-| iPhone | Not merged yet: atto-xp-ios #36 and the draft #37. Checked in the Simulator. |
-| Android | Not merged yet: atto-xp-android #37 and the draft #38. Checked in an emulator. |
+| iPhone | Merged in atto-xp-ios (#36), checked in the Simulator. The version of the to-do app that keeps its list is still a draft, #37. |
+| Android | Merged in atto-xp-android (#37), checked in an emulator. The version of the to-do app that keeps its list is still a draft, #38. |
 | Windows | Not started. |
 
 Existing apps keep working on the first interface.
@@ -220,7 +220,7 @@ Still not tried: a physical phone.
 
 ## What is left
 
-1. Merge the iPhone and Android pull requests, and try a physical phone.
+1. Save the list on iPhone and Android, and try a physical phone.
 2. Describe text in state lists in the spec.
 3. Windows, which needs its own port of the actor runtime.
 
